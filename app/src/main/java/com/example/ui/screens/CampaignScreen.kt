@@ -80,7 +80,9 @@ fun CampaignScreen(
             .background(Brush.verticalGradient(listOf(TrenchBlack, GunmetalDark, TrenchBlack)))
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        RankHeaderBar(title = "КАМПАНИЯ: БРИТАНИЯ VS ОСМАНЫ", profile = profile)
+        val playerFaction = profile.activeFaction
+        val enemyFaction = playerFaction.defaultOpponent()
+        RankHeaderBar(title = "КАМПАНИЯ: ${playerFaction.shortRu} VS ${enemyFaction.shortRu} (5 ГЛАВ)", profile = profile)
 
         LazyColumn(
             modifier = Modifier
@@ -125,13 +127,13 @@ fun CampaignScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    FactionFlagBadge(Faction.GREAT_BRITAIN, Modifier.width(20.dp).height(13.dp))
+                                    FactionFlagBadge(playerFaction, Modifier.width(20.dp).height(13.dp))
                                     Text(
                                         text = chapter.dateAndFrontRu,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = BrassGold
                                     )
-                                    FactionFlagBadge(Faction.OTTOMAN_EMPIRE, Modifier.width(20.dp).height(13.dp))
+                                    FactionFlagBadge(enemyFaction, Modifier.width(20.dp).height(13.dp))
                                 }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -253,11 +255,42 @@ private fun TheatreMapBanner(
             TheatreBiome.BASRA_OUTSKIRTS -> Triple(Color(0xFF4F4432), Color(0xFF9E845E), Color(0xFF4A3D29))
             TheatreBiome.GAZA_CITY -> Triple(Color(0xFF433A31), Color(0xFF9C7D5A), Color(0xFF3B3126))
             TheatreBiome.JERUSALEM_CITADEL -> Triple(Color(0xFF2D3847), Color(0xFF767F8A), Color(0xFF383430))
+            TheatreBiome.IZMIR_CITY -> Triple(Color(0xFF1F5D8C), Color(0xFF8CC4E3), Color(0xFF195E83))
         }
 
         drawRect(brush = Brush.verticalGradient(listOf(skyTop, skyBot)), size = size)
 
-        if (biome == TheatreBiome.GAZA_CITY || biome == TheatreBiome.JERUSALEM_CITADEL) {
+        if (biome == TheatreBiome.IZMIR_CITY) {
+            // Aegean Sea & Kordon waterfront promenade with terracotta mansions & Konak Clocktower
+            drawRect(Color(0xFF15547E), Offset(0f, h * 0.72f), Size(w, h * 0.28f))
+            // Sea shimmer lines
+            drawRect(Color(0x55FFFFFF), Offset(w * 0.08f, h * 0.78f), Size(w * 0.22f, 2.5f))
+            drawRect(Color(0x44FFFFFF), Offset(w * 0.56f, h * 0.84f), Size(w * 0.28f, 2.5f))
+            // Sun reflection
+            drawCircle(Color(0xCCFFE5A3), radius = h * 0.14f, center = Offset(w * 0.86f, h * 0.25f))
+            // Promenade quay
+            drawRect(Color(0xFFCBBBA0), Offset(0f, h * 0.66f), Size(w, h * 0.09f))
+            // Neoclassical mansions + terracotta roofs
+            val mans = listOf(0.04f to 0.14f, 0.20f to 0.12f, 0.34f to 0.15f, 0.66f to 0.13f, 0.81f to 0.15f)
+            mans.forEachIndexed { idx, (rx, rw) ->
+                val mh = if (idx % 2 == 0) 0.28f else 0.22f
+                val my = 0.66f - mh
+                drawRect(if (idx % 2 == 0) Color(0xFFE7D8C0) else Color(0xFFDDC8AB), Offset(w * rx, h * my), Size(w * rw, h * mh))
+                // Terracotta pitched roof
+                val roof = Path().apply {
+                    moveTo(w * (rx - 0.01f), h * my)
+                    lineTo(w * (rx + rw * 0.5f), h * (my - 0.09f))
+                    lineTo(w * (rx + rw + 0.01f), h * my)
+                    close()
+                }
+                drawPath(roof, Color(0xFFA8442E))
+            }
+            // Iconic Konak Clocktower
+            drawRect(Color(0xFFD8C9AE), Offset(w * 0.52f, h * 0.22f), Size(w * 0.075f, h * 0.44f))
+            drawRect(Color(0xFF9C7A54), Offset(w * 0.51f, h * 0.52f), Size(w * 0.095f, h * 0.05f))
+            drawCircle(Color(0xFF2B3540), radius = w * 0.022f, center = Offset(w * 0.557f, h * 0.30f))
+            drawCircle(Color(0xFFD8C9AE), radius = w * 0.042f, center = Offset(w * 0.557f, h * 0.20f))
+        } else if (biome == TheatreBiome.GAZA_CITY || biome == TheatreBiome.JERUSALEM_CITADEL) {
             // Whole City Skyline Silhouettes (sandstone blocks, domes, clocktower)
             val bColor = Color(0xFF27211B)
             val bHighlight = Color(0xFF42362B)

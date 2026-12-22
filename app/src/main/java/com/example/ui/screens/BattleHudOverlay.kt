@@ -30,7 +30,9 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
@@ -178,17 +180,29 @@ fun BattleHudOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FactionFlagBadge(Faction.GREAT_BRITAIN, Modifier.width(24.dp).height(16.dp))
+                            FactionFlagBadge(hud.playerFaction, Modifier.width(24.dp).height(16.dp))
                             Column {
-                                Text(hud.chapterTitle, style = MaterialTheme.typography.labelSmall, color = BrassGold)
+                                Text(
+                                    text = if (hud.heroNameRu.isNotEmpty()) "${hud.chapterTitle} • ${hud.heroNameRu}" else hud.chapterTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BrassGold
+                                )
                                 Text(
                                     text = hud.objectiveText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = ParchmentIvory,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (hud.prisonersCaptured > 0 || hud.surrenderingEnemiesCount > 0) {
+                                    Text(
+                                        text = "Пленные: ${hud.prisonersCaptured}" +
+                                            if (hud.surrenderingEnemiesCount > 0) " • Белый флаг: ${hud.surrenderingEnemiesCount}" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (hud.surrenderingEnemiesCount > 0) ParchmentIvory else TacticalGreen
+                                    )
+                                }
                             }
-                            FactionFlagBadge(Faction.OTTOMAN_EMPIRE, Modifier.width(24.dp).height(16.dp))
+                            FactionFlagBadge(hud.enemyFaction, Modifier.width(24.dp).height(16.dp))
                         }
                     }
 
@@ -227,7 +241,7 @@ fun BattleHudOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 FactionFlagBadge(
-                                    faction = if (hud.activeSectorIsBritish) Faction.GREAT_BRITAIN else Faction.OTTOMAN_EMPIRE,
+                                    faction = if (hud.activeSectorOwnedByPlayer) hud.playerFaction else hud.enemyFaction,
                                     modifier = Modifier.width(20.dp).height(13.dp)
                                 )
                                 Text(
@@ -262,6 +276,75 @@ fun BattleHudOverlay(
                             .background(TrenchBlack.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
+                }
+
+                // Contextual action buttons: Fire Field Cannon & Capture White-Flag Prisoner
+                if (!isPaused && hud.outcome == BattleOutcome.PLAYING && (hud.canCapturePrisoner || hud.canFireCannon)) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (hud.canCapturePrisoner) {
+                            Row(
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(ParchmentIvory)
+                                    .border(2.dp, BrassGold, RoundedCornerShape(6.dp))
+                                    .testTag("battle_capture_prisoner_button")
+                                    .clickable { simulation.captureNearestPrisoner() }
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Filled.Flag, contentDescription = "Взять в плен", tint = TrenchBlack, modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = if (hud.surrenderTargetNameRu.isNotEmpty())
+                                        "ВЗЯТЬ В ПЛЕН: ${hud.surrenderTargetNameRu}"
+                                    else
+                                        "ВЗЯТЬ В ПЛЕН",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TrenchBlack,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (hud.canFireCannon) {
+                            val cannonActive = hud.cannonReady && hud.cannonShells > 0
+                            Row(
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (cannonActive) Color(0xFFD95B1C) else GunmetalDark.copy(alpha = 0.85f))
+                                    .border(2.dp, if (cannonActive) BrassGold else SlateBorder, RoundedCornerShape(6.dp))
+                                    .testTag("battle_fire_cannon_button")
+                                    .clickable(enabled = cannonActive) { simulation.fireNearestCannon() }
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.LocalFireDepartment,
+                                    contentDescription = "Выстрел из пушки",
+                                    tint = ParchmentIvory,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = when {
+                                        hud.cannonShells <= 0 -> "ПУШКА ПУСТА"
+                                        hud.cannonReady -> "ВЫСТРЕЛ ИЗ ПУШКИ (${hud.cannonShells})"
+                                        else -> "ЗАРЯЖАНИЕ ${hud.cannonCooldownSec}с"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ParchmentIvory,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -630,8 +713,8 @@ private fun BattleModalOverlay(
         BattleOutcome.PLAYING -> "ПАУЗА"
     }
     val subtitle = when (hud.outcome) {
-        BattleOutcome.VICTORY -> "Секторы захвачены (${hud.sectorsCaptured}/${hud.totalSectors}). Повержено врагов: ${hud.kills}."
-        BattleOutcome.DEFEAT -> "Боец пал под огнём османов. Перегруппируйтесь и повторите штурм."
+        BattleOutcome.VICTORY -> "Секторы захвачены (${hud.sectorsCaptured}/${hud.totalSectors}). Повержено: ${hud.kills}, взято в плен: ${hud.prisonersCaptured}."
+        BattleOutcome.DEFEAT -> "Боец пал под огнём противника (${hud.enemyFaction.shortRu}). Перегруппируйтесь и повторите штурм."
         BattleOutcome.PLAYING -> "${hud.chapterTitle} • ${hud.objectiveText}"
     }
 
@@ -667,15 +750,19 @@ private fun BattleModalOverlay(
                         Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("ОПЫТ", style = MaterialTheme.typography.labelSmall, color = AshGrey)
-                                Text("+${hud.earnedXp} XP", style = MaterialTheme.typography.titleLarge, color = BrassGold)
+                                Text("+${hud.earnedXp} XP", style = MaterialTheme.typography.titleMedium, color = BrassGold)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("НАГРАДА", style = MaterialTheme.typography.labelSmall, color = AshGrey)
-                                Text("+${hud.earnedStars} ★", style = MaterialTheme.typography.titleLarge, color = BrassGold)
+                                Text("+${hud.earnedStars} ★", style = MaterialTheme.typography.titleMedium, color = BrassGold)
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("ПЛЕННЫЕ", style = MaterialTheme.typography.labelSmall, color = AshGrey)
+                                Text("${hud.prisonersCaptured}", style = MaterialTheme.typography.titleMedium, color = TacticalGreen)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("ВРЕМЯ", style = MaterialTheme.typography.labelSmall, color = AshGrey)
-                                Text("${hud.elapsedSec}с", style = MaterialTheme.typography.titleLarge, color = ParchmentIvory)
+                                Text("${hud.elapsedSec}с", style = MaterialTheme.typography.titleMedium, color = ParchmentIvory)
                             }
                         }
                     }

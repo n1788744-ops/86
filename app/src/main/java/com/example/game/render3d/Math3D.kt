@@ -126,6 +126,14 @@ object Math3D {
                 val citadelRise = ((22f - z) * 0.055f).coerceIn(0f, 3.4f)
                 h += citadelRise + 0.12f * sin(x * 0.16f) * cos(z * 0.18f)
             }
+            TheatreBiome.IZMIR_CITY -> {
+                // Izmir Kordon waterfront promenade descending slightly to Aegean Sea at z > 22
+                val konakRise = ((18f - z) * 0.042f).coerceIn(-0.4f, 2.8f)
+                h += konakRise + 0.06f * sin(x * 0.18f) * cos(z * 0.18f)
+                if (z > 20f) {
+                    h -= ((z - 20f) * 0.42f).coerceAtMost(2.5f)
+                }
+            }
         }
 
         return h

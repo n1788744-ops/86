@@ -12,8 +12,10 @@ import com.example.game.engine.BattleOutcome
 import com.example.game.engine.BattleSimulation
 import com.example.game.engine.HudSnapshot
 import com.example.game.model.CampaignChapter
+import com.example.game.model.Faction
 import com.example.game.model.GameCatalog
 import com.example.game.model.GameScreen
+import com.example.game.model.HistoricalCharacter
 import com.example.game.model.ShopConsumable
 import com.example.game.model.SoldierClass
 import com.example.game.model.UniformStyle
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,7 +43,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentScreen = MutableStateFlow(GameScreen.MAIN_MENU)
     val currentScreen: StateFlow<GameScreen> = _currentScreen.asStateFlow()
 
-    private val _selectedChapter = MutableStateFlow(GameCatalog.chapters.first())
+    private val _selectedChapter = MutableStateFlow(GameCatalog.chapters.last()) // Default to new Izmir chapter!
     val selectedChapter: StateFlow<CampaignChapter> = _selectedChapter.asStateFlow()
 
     private val _hudSnapshot = MutableStateFlow(HudSnapshot())
@@ -56,10 +59,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val shopNotice: StateFlow<String?> = _shopNotice.asStateFlow()
 
     private var rewardRecordedForCurrentBattle = false
+    private var checkedFirstLaunch = false
 
     init {
         audio.start()
         viewModelScope.launch {
+            val initial = repo.profileFlow.first()
+            if (!checkedFirstLaunch) {
+                checkedFirstLaunch = true
+                if (!initial.hasSelectedFaction) {
+                    _currentScreen.value = GameScreen.FACTION_SELECT
+                }
+            }
             profile.collect { state ->
                 audio.musicVolume = state.musicVolume
                 audio.sfxVolume = state.sfxVolume
@@ -91,6 +102,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audio.musicMode = when (screen) {
             GameScreen.BATTLE -> MusicMode.COMBAT
             else -> MusicMode.MENU
+        }
+    }
+
+    fun chooseFaction(faction: Faction) {
+        audio.playSfx(SfxType.WHISTLE)
+        viewModelScope.launch {
+            repo.selectFaction(faction)
+            _currentScreen.value = GameScreen.MAIN_MENU
+        }
+    }
+
+    fun selectHero(hero: HistoricalCharacter) {
+        audio.playSfx(SfxType.UI_CLICK)
+        viewModelScope.launch {
+            repo.selectHero(hero.id)
         }
     }
 
@@ -143,7 +169,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audio.playSfx(SfxType.UI_CLICK)
         val prof = profile.value
         val matchingClass = SoldierClass.entries.find {
-            it.defaultWeaponId == weapon.id || it.altWeaponId == weapon.id
+            it.defaultWeaponId == weapon.id || it.altWeaponId == weapon.id || it.extraWeaponIds.contains(weapon.id)
         } ?: SoldierClass.entries.find { it.id == prof.selectedClassId } ?: SoldierClass.RIFLEMAN
         viewModelScope.launch {
             repo.saveLoadout(matchingClass.id, weapon.id, prof.selectedUniformId, prof.selectedPerkId)
@@ -166,6 +192,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun equipUniformFromShop(uniform: UniformStyle) {
+        audio.playSfx(SfxType.UI_CLICK)
+        val prof = profile.value
+        viewModelScope.launch {
+            repo.saveLoadout(prof.selectedClassId, prof.selectedWeaponId, uniform.id, prof.selectedPerkId)
+            _shopNotice.value = "Надето: ${uniform.titleRu}"
+        }
+    }
+
     fun buyConsumable(item: ShopConsumable) {
         viewModelScope.launch {
             val ok = repo.purchaseConsumable(item)
@@ -183,12 +218,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audio.playSfx(SfxType.WHISTLE)
         _selectedChapter.value = chapter
         val prof = profile.value
+        val faction = prof.activeFaction
+        val hero = GameCatalog.heroById(prof.selectedHeroId)
         val sClass = SoldierClass.entries.find { it.id == prof.selectedClassId } ?: SoldierClass.RIFLEMAN
         val weapon = GameCatalog.weapons[prof.selectedWeaponId]
             ?.takeIf { prof.unlockedItemIds.contains(it.id) }
             ?: GameCatalog.weapons[sClass.defaultWeaponId]!!
         val uniform = UniformStyle.entries.find { it.id == prof.selectedUniformId }
             ?.takeIf { prof.unlockedItemIds.contains(it.id) }
+            ?: UniformStyle.entries.find { it.id == faction.defaultUniformId }
             ?: sClass.defaultUniform
 
         viewModelScope.launch {
@@ -199,6 +237,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 weapon = weapon,
                 uniform = uniform,
                 perkId = prof.selectedPerkId,
+                playerFaction = faction,
+                activeHero = hero,
                 initialMedkits = prof.medkitCount,
                 armorBonusHp = if (usedArmor) 40 else 0,
                 extraOrdnance = usedOrdnance,
@@ -249,6 +289,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 repo.recordBattleReward(
                     earnedXp = snapshot.earnedXp,
                     earnedStars = snapshot.earnedStars,
+                    prisonersCaptured = snapshot.prisonersCaptured,
                     chapterCompletedIndex = wonIndex
                 )
             }

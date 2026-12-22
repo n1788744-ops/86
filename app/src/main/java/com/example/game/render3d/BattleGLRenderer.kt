@@ -4,6 +4,8 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.example.game.engine.BattleSimulation
+import com.example.game.model.ArmorKind
+import com.example.game.model.Faction
 import com.example.game.model.TheatreBiome
 import com.example.game.model.WeaponType
 import javax.microedition.khronos.egl.EGLConfig
@@ -27,7 +29,10 @@ class BattleGLRenderer(
     var isMenuPreviewMode: Boolean = true
 
     @Volatile
-    var menuBiome: TheatreBiome = TheatreBiome.GAZA_CITY
+    var menuBiome: TheatreBiome = TheatreBiome.IZMIR_CITY
+
+    @Volatile
+    var previewFaction: Faction = Faction.TURKEY
 
     private val projMat = FloatArray(16)
     private val viewMat = FloatArray(16)
@@ -66,6 +71,8 @@ class BattleGLRenderer(
 
         val sim = simulation
         val activeBiome = if (!isMenuPreviewMode && sim != null) sim.chapter.theatre else menuBiome
+        val playerFaction = sim?.playerFaction ?: previewFaction
+        val enemyFaction = sim?.enemyFaction ?: playerFaction.defaultOpponent()
 
         if (scene == null || builtBiome != activeBiome) {
             scene?.terrainMesh?.release()
@@ -103,6 +110,12 @@ class BattleGLRenderer(
                 sunDir = floatArrayOf(-0.5f, 0.76f, 0.4f)
                 sunColor = floatArrayOf(1.0f, 0.94f, 0.84f)
                 fogDensity = 0.014f
+            }
+            TheatreBiome.IZMIR_CITY -> {
+                skyColor = floatArrayOf(0.58f, 0.74f, 0.86f) // Crisp Aegean coastal sunlight
+                sunDir = floatArrayOf(0.55f, 0.80f, 0.45f)
+                sunColor = floatArrayOf(1.08f, 0.99f, 0.86f)
+                fogDensity = 0.011f
             }
         }
 
@@ -157,7 +170,6 @@ class BattleGLRenderer(
             drawTransformed(models.troopShip, sp.x, sp.y + bobY, sp.z, 18f, 1f)
         }
 
-        // City architecture, trenches, barricades, palms
         for (prop in built.props) {
             val mesh = when (prop.kind) {
                 PropKind.SANDBAG -> models.sandbagWall
@@ -167,6 +179,7 @@ class BattleGLRenderer(
                 PropKind.SUPPLY_CRATE -> models.supplyCrate
                 PropKind.CITY_HOUSE_LARGE -> models.cityHouseLarge
                 PropKind.CITY_HOUSE_BAZAAR -> models.cityHouseBazaar
+                PropKind.IZMIR_WATERFRONT_HOUSE -> models.izmirWaterfrontHouse
                 PropKind.CITY_TOWER -> models.cityTower
                 PropKind.CITY_GATE -> models.cityGate
                 PropKind.MARKET_STALL -> models.marketStall
@@ -175,41 +188,56 @@ class BattleGLRenderer(
             drawTransformed(mesh, prop.x, prop.y, prop.z, prop.yawDeg, prop.scale)
         }
 
-        // Friendly Great Britain Union Jack home flag
-        val hf = built.britishHomeFlagPos
-        val windYaw = sin(menuOrbitTime * 3.2f + (sim?.elapsedTime ?: 0f) * 2.4f) * 8f
-        drawTransformed(models.flagPole, hf.x, hf.y, hf.z, 0f, 1f)
-        drawTransformed(models.britishFlagCloth, hf.x, hf.y, hf.z, windYaw, 1f)
+        // Interactive 3D Field Artillery Cannons
+        val cannonStates = sim?.cannons
+        for (i in built.cannons.indices) {
+            val c = built.cannons[i]
+            val st = cannonStates?.getOrNull(i)
+            val recoilZ = st?.recoilOffset ?: 0f
+            val yaw = st?.yawDeg ?: c.yawDeg
+            drawTransformed(models.fieldCannonCarriage, c.x, c.y, c.z, yaw, 1f)
+            val rad = Math3D.degToRad(yaw)
+            val bx = c.x + sin(rad) * recoilZ
+            val bz = c.z + cos(rad) * recoilZ
+            drawTransformed(models.fieldCannonBarrel, bx, c.y, bz, yaw, 1f)
+            if (st != null && st.muzzleFlashTimer > 0f) {
+                val fx = c.x - sin(rad) * 2.4f
+                val fz = c.z - cos(rad) * 2.4f
+                drawTransformed(models.unitSphere, fx, c.y + 0.94f, fz, 0f, 0.85f, 1f, 0.72f, 0.22f, 0.9f)
+            }
+        }
 
-        // Sector Capture Flagpoles: Ottoman Empire flag -> British Union Jack upon capture!
+        // Home Base Flagpole displaying Player Faction Flag
+        val hf = built.homeFlagPos
+        val windTime = menuOrbitTime * 3.2f + (sim?.elapsedTime ?: 0f) * 2.4f
+        val windYaw = sin(windTime) * 8f
+        drawTransformed(models.flagPole, hf.x, hf.y, hf.z, 0f, 1f)
+        drawTransformed(flagMeshFor(playerFaction), hf.x, hf.y, hf.z, windYaw, 1f)
+
+        // Sector Capture Flagpoles: Enemy flag -> Player faction flag upon capture!
         val sectorList = sim?.sectors
         for (idx in built.sectors.indices) {
             val spot = built.sectors[idx]
             val fy = Math3D.terrainHeightAt(spot.x, spot.z, activeBiome)
             drawTransformed(models.flagPole, spot.x, fy, spot.z, 0f, 1f)
             val captured = sectorList?.getOrNull(idx)?.isCaptured ?: false
-            val flagMesh = if (captured) models.britishFlagCloth else models.ottomanFlagCloth
+            val flagMesh = flagMeshFor(if (captured) playerFaction else enemyFaction)
             drawTransformed(flagMesh, spot.x, fy, spot.z, windYaw + idx * 5f, 1f)
         }
 
         if (sim != null) {
-            // Ground blood decals
             if (sim.bloodEffectsEnabled) {
                 for (decal in sim.bloodDecals) {
                     drawTransformed(models.bloodDecal, decal.x, decal.y, decal.z, decal.yawDeg, decal.scale)
                 }
             }
 
-            // British & Ottoman 3D Soldiers
-            val britHex = sim.uniform.coatColorHex
-            val britRgb = floatArrayOf(
-                ((britHex shr 16) and 0xFF) / 255f,
-                ((britHex shr 8) and 0xFF) / 255f,
-                (britHex and 0xFF) / 255f
-            )
-            val ottomanRgb = floatArrayOf(0.46f, 0.44f, 0.34f) // Ottoman khaki-olive wool uniform
+            val allyRgb = hexToRgb(sim.uniform.coatColorHex)
+            val enemyRgb = hexToRgb(enemyFaction.coatColorHex)
 
             for (s in sim.soldiers) {
+                val sFaction = if (s.isAlly) playerFaction else enemyFaction
+                val sArmor = if (s.isAlly) sim.uniform.armorKind else (if (s.isCommander) ArmorKind.OFFICER_COAT_ARMOR else ArmorKind.NONE)
                 Soldier3DDrawer.drawSoldier(
                     shader = shader,
                     models = models,
@@ -223,8 +251,12 @@ class BattleGLRenderer(
                     isCrouching = s.isCrouching,
                     isDead = s.isDead,
                     deathProgress = s.deathTimer,
-                    isBritish = s.isBritish,
-                    coatRgb = if (s.isBritish) britRgb else ottomanRgb
+                    faction = sFaction,
+                    coatRgb = if (s.isAlly) allyRgb else enemyRgb,
+                    armorKind = sArmor,
+                    isCommander = s.isCommander,
+                    isSurrendering = s.isSurrendering,
+                    waveTime = sim.elapsedTime
                 )
                 if (s.muzzleFlashTimer > 0f) {
                     drawTransformed(models.unitSphere, s.x, s.y + 1.25f, s.z, 0f, 0.24f, 1f, 0.8f, 0.3f)
@@ -232,14 +264,18 @@ class BattleGLRenderer(
             }
 
             for (tr in sim.tracers) {
-                drawTransformed(models.tracerBeam, tr.x, tr.y, tr.z, 0f, 0.7f, 1f, if (tr.isEnemy) 0.45f else 0.90f, 0.25f)
+                drawTransformed(
+                    models.tracerBeam, tr.x, tr.y, tr.z, 0f,
+                    if (tr.isShell) 2.2f else 0.7f,
+                    1f, if (tr.isEnemy) 0.45f else 0.90f, if (tr.isShell) 0.12f else 0.25f
+                )
             }
             for (pt in sim.particles) {
                 val alpha = (pt.life / pt.maxLife).coerceIn(0f, 1f)
                 drawTransformed(models.unitSphere, pt.x, pt.y, pt.z, 0f, pt.size, pt.r, pt.g, pt.b, alpha)
             }
 
-            val isScoped = sim.isAds && sim.weapon.type == WeaponType.SCOPED_RIFLE
+            val isScoped = sim.isAds && (sim.weapon.type == WeaponType.SCOPED_RIFLE || sim.weapon.type == WeaponType.ANTI_TANK_RIFLE)
             if (!isMenuPreviewMode && !isScoped) {
                 drawFirstPersonWeapon(sim)
             }
@@ -251,6 +287,18 @@ class BattleGLRenderer(
             }
         }
     }
+
+    private fun flagMeshFor(faction: Faction): GpuMesh = when (faction) {
+        Faction.GREAT_BRITAIN -> models.britishFlagCloth
+        Faction.TURKEY -> models.ottomanFlagCloth
+        Faction.GREECE -> models.greekFlagCloth
+    }
+
+    private fun hexToRgb(hex: Long): FloatArray = floatArrayOf(
+        ((hex shr 16) and 0xFF) / 255f,
+        ((hex shr 8) and 0xFF) / 255f,
+        (hex and 0xFF) / 255f
+    )
 
     private fun drawFirstPersonWeapon(sim: BattleSimulation) {
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
@@ -281,6 +329,10 @@ class BattleGLRenderer(
             WeaponType.TRENCH_SHOTGUN -> models.trenchShotgunBody
             WeaponType.MAUSER_PISTOL -> models.mauserC96Body
             WeaponType.STRIP_LMG -> models.stripLmgBody
+            WeaponType.ANTI_TANK_RIFLE -> models.antiTankRifleBody
+            WeaponType.LUGER_CARBINE -> models.lugerCarbineBody
+            WeaponType.MANNLICHER_RIFLE -> models.mannlicherRifleBody
+            WeaponType.HEAVY_BAR -> models.heavyBarBody
         }
 
         Matrix.multiplyMM(mvpMat, 0, projMat, 0, weaponMat, 0)
@@ -288,10 +340,11 @@ class BattleGLRenderer(
         GLES30.glUniformMatrix4fv(shader.uMvpLoc, 1, false, mvpMat, 0)
         GLES30.glUniform4f(shader.uTintColorLoc, 1f, 1f, 1f, 1f)
         wMesh.draw()
-
         models.fpArms.draw()
 
-        if (sim.weapon.type == WeaponType.BOLT_RIFLE || sim.weapon.type == WeaponType.SCOPED_RIFLE) {
+        if (sim.weapon.type == WeaponType.BOLT_RIFLE || sim.weapon.type == WeaponType.SCOPED_RIFLE ||
+            sim.weapon.type == WeaponType.MANNLICHER_RIFLE || sim.weapon.type == WeaponType.ANTI_TANK_RIFLE
+        ) {
             val boltT = (sim.boltAnimTimer / 0.52f).coerceIn(0f, 1f)
             val cyclePhase = sin(boltT * Math.PI.toFloat())
             val boltMat = FloatArray(16)

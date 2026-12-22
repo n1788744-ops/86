@@ -101,11 +101,15 @@ fun ClassLoadoutScreen(
         mutableStateOf(SoldierClass.entries.find { it.id == profile.selectedClassId } ?: SoldierClass.RIFLEMAN)
     }
     var selectedWeapon by remember(profile.selectedWeaponId, selectedClass) {
+        val allowedIds = buildSet {
+            add(selectedClass.defaultWeaponId)
+            add(selectedClass.altWeaponId)
+            addAll(selectedClass.extraWeaponIds)
+        }
         mutableStateOf(
             GameCatalog.weapons[profile.selectedWeaponId]
                 ?.takeIf {
-                    profile.unlockedItemIds.contains(it.id) &&
-                        (it.id == selectedClass.defaultWeaponId || it.id == selectedClass.altWeaponId)
+                    profile.unlockedItemIds.contains(it.id) && allowedIds.contains(it.id)
                 }
                 ?: GameCatalog.weapons[selectedClass.defaultWeaponId]!!
         )
@@ -113,6 +117,7 @@ fun ClassLoadoutScreen(
     var selectedUniform by remember(profile.selectedUniformId) {
         mutableStateOf(
             UniformStyle.entries.find { it.id == profile.selectedUniformId && profile.unlockedItemIds.contains(it.id) }
+                ?: UniformStyle.entries.find { it.id == profile.activeFaction.defaultUniformId }
                 ?: UniformStyle.BRITISH_KHAKI
         )
     }
@@ -123,6 +128,7 @@ fun ClassLoadoutScreen(
     var userYawOffset by remember { mutableFloatStateOf(0f) }
 
     val showcaseRenderer = remember { ClassShowcaseRenderer() }
+    showcaseRenderer.faction = profile.activeFaction
     showcaseRenderer.soldierClass = selectedClass
     showcaseRenderer.weaponType = selectedWeapon.type
     showcaseRenderer.uniformStyle = selectedUniform
@@ -134,7 +140,7 @@ fun ClassLoadoutScreen(
             .background(TrenchBlack)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        RankHeaderBar(title = "СМЕНИТЬ КЛАСС", profile = profile)
+        RankHeaderBar(title = "КЛАССЫ, ОРУЖИЕ И БРОНЯ (${profile.activeFaction.shortRu})", profile = profile)
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val isWide = maxWidth >= 680.dp
@@ -544,10 +550,9 @@ private fun EquipmentAndUniformPanel(
                 Text("ОСНОВНОЕ ОРУЖИЕ", style = MaterialTheme.typography.labelSmall, color = BrassGold)
                 Spacer(modifier = Modifier.height(4.dp))
 
-                val classWeapons = listOfNotNull(
-                    GameCatalog.weapons[selectedClass.defaultWeaponId],
-                    GameCatalog.weapons[selectedClass.altWeaponId]
-                )
+                val classWeapons = (listOf(selectedClass.defaultWeaponId, selectedClass.altWeaponId) + selectedClass.extraWeaponIds)
+                    .distinct()
+                    .mapNotNull { GameCatalog.weapons[it] }
                 classWeapons.forEach { w ->
                     val isW = w.id == selectedWeapon.id
                     val isUnlocked = profile.unlockedItemIds.contains(w.id)
@@ -581,7 +586,7 @@ private fun EquipmentAndUniformPanel(
                     }
                 }
             } else {
-                Text("УНИФОРМА БРИТАНСКОЙ АРМИИ", style = MaterialTheme.typography.labelSmall, color = BrassGold)
+                Text("ОДЕЖДА, МУНДИРЫ И БРОНЕДОСПЕХИ", style = MaterialTheme.typography.labelSmall, color = BrassGold)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 UniformStyle.entries.forEach { u ->
@@ -609,9 +614,28 @@ private fun EquipmentAndUniformPanel(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(u.titleRu, style = MaterialTheme.typography.titleMedium, color = ParchmentIvory, fontWeight = FontWeight.Bold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = u.titleRu,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ParchmentIvory,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (u.armorHpBonus > 0) {
+                                    Text(
+                                        text = "+${u.armorHpBonus} ОЗ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TacticalGreen,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                             Text(
-                                text = if (isUnlocked) u.descriptionRu else "Доступно в магазине за ${u.priceStars} ★",
+                                text = if (isUnlocked) "${u.factionTagRu} • ${u.descriptionRu}" else "${u.factionTagRu} • В магазине: ${u.priceStars} ★",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isUnlocked) AshGrey else BrassGold
                             )

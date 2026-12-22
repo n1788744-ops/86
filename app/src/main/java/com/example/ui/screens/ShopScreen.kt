@@ -72,6 +72,7 @@ fun ShopScreen(
     onBuyWeapon: (WeaponSpec) -> Unit,
     onEquipWeapon: (WeaponSpec) -> Unit,
     onBuyUniform: (UniformStyle) -> Unit,
+    onEquipUniform: (UniformStyle) -> Unit,
     onBuyConsumable: (ShopConsumable) -> Unit,
     onBack: () -> Unit
 ) {
@@ -96,7 +97,7 @@ fun ShopScreen(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("ОРУЖИЕ", "УНИФОРМА", "ПРИПАСЫ").forEachIndexed { idx, label ->
+            listOf("ОРУЖИЕ", "БРОНЯ", "ПРИПАСЫ").forEachIndexed { idx, label ->
                 val active = selectedTab == idx
                 Box(
                     modifier = Modifier
@@ -232,16 +233,24 @@ fun ShopScreen(
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = uniform.titleRu,
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = ParchmentIvory,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
                                         Text(
-                                            text = uniform.titleRu,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = ParchmentIvory,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = uniform.descriptionRu,
+                                            text = "${uniform.factionTagRu}" +
+                                                (if (uniform.armorHpBonus > 0) " • +${uniform.armorHpBonus} ОЗ" else "") +
+                                                " • ${uniform.descriptionRu}",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = AshGrey
+                                            color = if (uniform.armorHpBonus >= 30) TacticalGreen else AshGrey
                                         )
                                     }
                                     PriceOrOwnedChip(owned, equipped, uniform.priceStars)
@@ -251,12 +260,15 @@ fun ShopScreen(
                                 Ww1CommandButton(
                                     text = when {
                                         equipped -> "НАДЕТО"
-                                        owned -> "НАДЕТЬ ФОРМУ"
+                                        owned -> "НАДЕТЬ БРОНЮ / ФОРМУ"
                                         canAfford -> "КУПИТЬ ЗА ${uniform.priceStars} ★"
                                         else -> "НУЖНО ${uniform.priceStars} ★"
                                     },
                                     isPrimary = !owned && canAfford,
-                                    onClick = { onBuyUniform(uniform) },
+                                    onClick = {
+                                        if (owned) onEquipUniform(uniform) else onBuyUniform(uniform)
+                                    },
+                                    testTag = "shop_buy_${uniform.id}",
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }

@@ -6,11 +6,12 @@ import kotlin.math.sin
 
 /**
  * Procedural 3D model library built with OpenGL ES 3.0 meshes:
- * - 8 detailed 1st-person WW1 weapons
- * - British (Brodie helmet) & Ottoman (Kabalak helmet) articulated soldiers
- * - Authentic Union Jack (Great Britain) & Ottoman Empire (Crescent & Star) 3D flags
- * - Full 3D city architecture (buildings, bazaar arches, clocktower, gatehouse, palms, stalls)
- * - Blood decal pools & combat VFX primitives
+ * - 12 distinct 1st-person WW1 weapons (including T-Gewehr, Luger Artillery, Mannlicher-Schönauer, Browning BAR)
+ * - Articulated soldiers with faction helmets (Brodie, Kabalak, Adrian, Officer Peak Cap)
+ * - Real 3D Armor overlays (Steel Cuirass, Heavy Breastplate, Officer Epaulettes, Evzone kit)
+ * - Authentic 3D Flags: Great Britain (Union Jack), Turkey (Crescent & Star), Greece (Stripes & Cross), White Surrender Flag
+ * - Interactive 3D Field Artillery Cannons
+ * - Full 3D City Architecture including Izmir Kordon Waterfront Mansions
  */
 class ModelCatalog3D {
     // First-person weapons
@@ -23,20 +24,36 @@ class ModelCatalog3D {
     val trenchShotgunBody: GpuMesh
     val mauserC96Body: GpuMesh
     val stripLmgBody: GpuMesh
+    val antiTankRifleBody: GpuMesh
+    val lugerCarbineBody: GpuMesh
+    val mannlicherRifleBody: GpuMesh
+    val heavyBarBody: GpuMesh
     val fpArms: GpuMesh
 
-    // Articulated soldier meshes
+    // Articulated soldier & armor meshes
     val soldierTorso: GpuMesh
     val soldierHeadBrodie: GpuMesh
     val soldierHeadOttoman: GpuMesh
+    val soldierHeadGreek: GpuMesh
+    val soldierHeadCommander: GpuMesh
+    val armorSteelCuirass: GpuMesh
+    val armorHeavyBreastplate: GpuMesh
+    val armorOfficerCoat: GpuMesh
+    val armorEvzoneGear: GpuMesh
     val soldierLeg: GpuMesh
     val soldierArm: GpuMesh
     val worldRifle: GpuMesh
 
-    // Authentic state flags
+    // Authentic state & surrender flags
     val flagPole: GpuMesh
     val britishFlagCloth: GpuMesh
     val ottomanFlagCloth: GpuMesh
+    val greekFlagCloth: GpuMesh
+    val whiteFlagHand: GpuMesh
+
+    // Field Artillery Cannon
+    val fieldCannonCarriage: GpuMesh
+    val fieldCannonBarrel: GpuMesh
 
     // Battlefield & Whole-City Architecture props
     val sandbagWall: GpuMesh
@@ -47,6 +64,7 @@ class ModelCatalog3D {
     val troopShip: GpuMesh
     val cityHouseLarge: GpuMesh
     val cityHouseBazaar: GpuMesh
+    val izmirWaterfrontHouse: GpuMesh
     val cityTower: GpuMesh
     val cityGate: GpuMesh
     val marketStall: GpuMesh
@@ -67,11 +85,21 @@ class ModelCatalog3D {
         trenchShotgunBody = buildTrenchShotgun()
         mauserC96Body = buildMauserC96()
         stripLmgBody = buildStripLmg()
+        antiTankRifleBody = buildAntiTankRifle()
+        lugerCarbineBody = buildLugerCarbine()
+        mannlicherRifleBody = buildMannlicherRifle()
+        heavyBarBody = buildHeavyBar()
         fpArms = buildFirstPersonHands()
 
         soldierTorso = buildSoldierTorso()
         soldierHeadBrodie = buildSoldierHeadBrodie()
         soldierHeadOttoman = buildSoldierHeadOttoman()
+        soldierHeadGreek = buildSoldierHeadGreek()
+        soldierHeadCommander = buildSoldierHeadCommander()
+        armorSteelCuirass = buildArmorSteelCuirass()
+        armorHeavyBreastplate = buildArmorHeavyBreastplate()
+        armorOfficerCoat = buildArmorOfficerCoat()
+        armorEvzoneGear = buildArmorEvzoneGear()
         soldierLeg = buildSoldierLeg()
         soldierArm = buildSoldierArm()
         worldRifle = buildWorldRifle()
@@ -79,6 +107,11 @@ class ModelCatalog3D {
         flagPole = buildFlagPole()
         britishFlagCloth = buildBritishUnionJackFlag()
         ottomanFlagCloth = buildOttomanEmpireFlag()
+        greekFlagCloth = buildGreekFlag()
+        whiteFlagHand = buildWhiteFlagHand()
+
+        fieldCannonCarriage = buildCannonCarriage()
+        fieldCannonBarrel = buildCannonBarrel()
 
         sandbagWall = buildSandbagWall()
         timberWall = buildTimberWall()
@@ -88,6 +121,7 @@ class ModelCatalog3D {
         troopShip = buildTroopship()
         cityHouseLarge = buildCityHouseLarge()
         cityHouseBazaar = buildCityHouseBazaar()
+        izmirWaterfrontHouse = buildIzmirWaterfrontHouse()
         cityTower = buildCityTower()
         cityGate = buildCityGate()
         marketStall = buildMarketStall()
@@ -109,7 +143,6 @@ class ModelCatalog3D {
         m.addBox(0f, -0.055f, 0.415f, 0.047f, 0.088f, 0.015f, br, bg, bb, spec = 0.85f)
         m.addBox(0f, -0.015f, -0.22f, 0.044f, 0.048f, 0.56f, wr, wg, wb, spec = 0.16f)
         m.addBox(0f, 0.012f, -0.20f, 0.036f, 0.024f, 0.44f, wr * 1.06f, wg * 1.06f, wb * 1.06f, spec = 0.16f)
-        // Brass nosecap (SMLE signature)
         m.addBox(0f, 0.002f, -0.25f, 0.048f, 0.045f, 0.022f, sr, sg, sb, spec = 0.7f)
         m.addBox(0f, 0.002f, -0.49f, 0.048f, 0.044f, 0.032f, br * 0.85f, bg * 0.85f, bb * 0.85f, spec = 0.8f)
 
@@ -182,9 +215,6 @@ class ModelCatalog3D {
         return m.buildGpuMesh()
     }
 
-    /**
-     * NEW 3D WEAPON: Winchester M1897 Trench Shotgun with perforated heat shield & pump slide
-     */
     private fun buildTrenchShotgun(): GpuMesh {
         val m = MeshBuilder(4096)
         val wr = 0.44f; val wg = 0.24f; val wb = 0.12f
@@ -192,43 +222,29 @@ class ModelCatalog3D {
 
         m.addBox(0f, -0.050f, 0.26f, 0.048f, 0.088f, 0.26f, wr, wg, wb, spec = 0.18f)
         m.addBox(0f, 0.005f, 0.02f, 0.042f, 0.062f, 0.19f, sr * 1.1f, sg * 1.1f, sb * 1.1f, spec = 0.82f)
-        // Heavy 12-gauge barrel + perforated upper heat shield
         m.addCylinderZ(0f, 0.024f, -0.34f, 0.016f, 0.018f, 0.56f, 12, sr, sg, sb, spec = 0.85f)
         m.addCylinderZ(0f, 0.026f, -0.32f, 0.021f, 0.021f, 0.36f, 10, 0.28f, 0.30f, 0.33f, spec = 0.78f)
-        // Under-barrel tubular magazine
         m.addCylinderZ(0f, -0.006f, -0.32f, 0.013f, 0.013f, 0.50f, 10, sr * 0.9f, sg * 0.9f, sb * 0.9f, spec = 0.75f)
-        // Ribbed wooden pump forend slide
         m.addCylinderZ(0f, -0.006f, -0.24f, 0.024f, 0.024f, 0.19f, 10, wr * 0.92f, wg * 0.92f, wb * 0.92f, spec = 0.20f)
-        // Bayonet lug + brass bead sight
         m.addBox(0f, -0.012f, -0.58f, 0.022f, 0.028f, 0.04f, sr, sg, sb, spec = 0.7f)
         m.addSphere(0f, 0.044f, -0.60f, 0.005f, 0.005f, 0.005f, 6, 6, 0.85f, 0.72f, 0.28f, spec = 0.95f)
         return m.buildGpuMesh()
     }
 
-    /**
-     * NEW 3D WEAPON: Mauser C96 "Broomhandle" Pistol-Carbine
-     */
     private fun buildMauserC96(): GpuMesh {
         val m = MeshBuilder(2048)
         val wr = 0.42f; val wg = 0.23f; val wb = 0.11f
         val sr = 0.23f; val sg = 0.25f; val sb = 0.28f
 
-        // Iconic broomhandle cylindrical wood grip
         m.addCylinderY(0f, -0.058f, 0.10f, 0.019f, 0.016f, 0.105f, 10, wr, wg, wb, spec = 0.22f)
-        // Forward internal box magazine ahead of trigger guard
         m.addBox(0f, -0.032f, -0.04f, 0.025f, 0.068f, 0.046f, sr * 0.9f, sg * 0.9f, sb * 0.9f, spec = 0.75f)
-        // Receiver & bolt housing
         m.addBox(0f, 0.016f, 0.02f, 0.026f, 0.040f, 0.16f, sr * 1.1f, sg * 1.1f, sb * 1.1f, spec = 0.85f)
-        // Slender tapered barrel
         m.addCylinderZ(0f, 0.024f, -0.17f, 0.010f, 0.013f, 0.22f, 10, sr, sg, sb, spec = 0.88f)
         m.addBox(0f, 0.040f, -0.04f, 0.016f, 0.010f, 0.032f, sr, sg, sb, spec = 0.8f)
         m.addBox(0f, 0.038f, -0.27f, 0.004f, 0.012f, 0.010f, sr, sg, sb, spec = 0.8f)
         return m.buildGpuMesh()
     }
 
-    /**
-     * NEW 3D WEAPON: Hotchkiss M1909 Strip-Fed LMG with brass cooling fins
-     */
     private fun buildStripLmg(): GpuMesh {
         val m = MeshBuilder(4096)
         val wr = 0.38f; val wg = 0.22f; val wb = 0.12f
@@ -237,21 +253,100 @@ class ModelCatalog3D {
 
         m.addBox(0f, -0.042f, 0.24f, 0.048f, 0.085f, 0.24f, wr, wg, wb, spec = 0.16f)
         m.addBox(0f, 0.008f, 0.02f, 0.056f, 0.064f, 0.24f, sr, sg, sb, spec = 0.75f)
-        // Barrel + 4 brass radiator cooling rings
         m.addCylinderZ(0f, 0.020f, -0.38f, 0.016f, 0.018f, 0.64f, 12, sr, sg, sb, spec = 0.82f)
         for (k in 0..3) {
             m.addCylinderZ(0f, 0.020f, -0.15f - k * 0.045f, 0.030f, 0.030f, 0.018f, 12, br, bg, bb, spec = 0.88f)
         }
-        // Horizontal brass feed strip sticking out the right side
         m.addBox(0.095f, 0.015f, -0.01f, 0.14f, 0.012f, 0.065f, br, bg, bb, spec = 0.9f)
         m.addBox(0f, 0.048f, -0.66f, 0.006f, 0.016f, 0.010f, sr, sg, sb, spec = 0.75f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D WEAPON: Mauser T-Gewehr 1918 Anti-Tank Rifle (massive long barrel + steel bipod)
+     */
+    private fun buildAntiTankRifle(): GpuMesh {
+        val m = MeshBuilder(4096)
+        val wr = 0.36f; val wg = 0.20f; val wb = 0.10f
+        val sr = 0.18f; val sg = 0.20f; val sb = 0.22f
+        val br = 0.76f; val bg = 0.62f; val bb = 0.30f
+
+        m.addBox(0f, -0.055f, 0.29f, 0.054f, 0.092f, 0.28f, wr, wg, wb, spec = 0.18f)
+        m.addBox(0f, -0.030f, 0.11f, 0.030f, 0.088f, 0.046f, wr * 0.9f, wg * 0.9f, wb * 0.9f, spec = 0.18f) // pistol grip
+        m.addBox(0f, 0.016f, 0.00f, 0.046f, 0.060f, 0.28f, sr * 1.15f, sg * 1.15f, sb * 1.15f, spec = 0.85f)
+        // Extra long heavy 13.2mm barrel + muzzle brake
+        m.addCylinderZ(0f, 0.024f, -0.50f, 0.018f, 0.026f, 0.92f, 12, sr, sg, sb, spec = 0.9f)
+        m.addCylinderZ(0f, 0.024f, -0.96f, 0.028f, 0.028f, 0.06f, 12, br, bg, bb, spec = 0.9f)
+        // Folded steel bipod collar
+        m.addBox(-0.04f, -0.035f, -0.46f, 0.018f, 0.018f, 0.24f, sr * 0.9f, sg * 0.9f, sb * 0.9f, spec = 0.8f)
+        m.addBox(0.04f, -0.035f, -0.46f, 0.018f, 0.018f, 0.24f, sr * 0.9f, sg * 0.9f, sb * 0.9f, spec = 0.8f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D WEAPON: Luger P08 Artillery with 32-round Snail Drum Magazine
+     */
+    private fun buildLugerCarbine(): GpuMesh {
+        val m = MeshBuilder(2048)
+        val wr = 0.40f; val wg = 0.22f; val wb = 0.11f
+        val sr = 0.21f; val sg = 0.23f; val sb = 0.26f
+
+        m.addBox(0f, -0.055f, 0.10f, 0.026f, 0.092f, 0.040f, wr, wg, wb, spec = 0.22f)
+        // Iconic snail drum magazine below grip
+        m.addCylinderZ(0f, -0.108f, 0.10f, 0.048f, 0.048f, 0.030f, 14, sr * 0.85f, sg * 0.85f, sb * 0.85f, spec = 0.82f)
+        // Toggle lock receiver + long Artillery barrel
+        m.addBox(0f, 0.018f, 0.03f, 0.024f, 0.038f, 0.15f, sr * 1.15f, sg * 1.15f, sb * 1.15f, spec = 0.88f)
+        m.addCylinderZ(0f, 0.026f, -0.16f, 0.009f, 0.012f, 0.25f, 10, sr, sg, sb, spec = 0.9f)
+        // Wood shoulder board attachment
+        m.addBox(0f, -0.042f, 0.26f, 0.024f, 0.068f, 0.22f, wr * 0.95f, wg * 0.95f, wb * 0.95f, spec = 0.18f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D WEAPON: Greek Mannlicher-Schönauer 1903/14 (sleek polished walnut & blued steel)
+     */
+    private fun buildMannlicherRifle(): GpuMesh {
+        val m = MeshBuilder(4096)
+        val wr = 0.48f; val wg = 0.28f; val wb = 0.15f
+        val sr = 0.18f; val sg = 0.21f; val sb = 0.26f
+        val br = 0.80f; val bg = 0.66f; val bb = 0.34f
+
+        m.addBox(0f, -0.052f, 0.27f, 0.044f, 0.082f, 0.27f, wr, wg, wb, spec = 0.26f)
+        m.addBox(0f, -0.012f, -0.24f, 0.040f, 0.042f, 0.62f, wr, wg, wb, spec = 0.24f)
+        m.addCylinderZ(0f, 0.018f, 0.01f, 0.019f, 0.019f, 0.17f, 12, sr * 1.3f, sg * 1.3f, sb * 1.3f, spec = 0.85f)
+        m.addCylinderZ(0f, 0.022f, -0.40f, 0.010f, 0.014f, 0.72f, 12, sr, sg, sb, spec = 0.9f)
+        // Brass barrel bands (signature Greek issue finish)
+        m.addBox(0f, 0.002f, -0.26f, 0.045f, 0.042f, 0.022f, br, bg, bb, spec = 0.92f)
+        m.addBox(0f, 0.002f, -0.52f, 0.044f, 0.040f, 0.026f, br, bg, bb, spec = 0.92f)
+        m.addBox(0f, 0.036f, -0.70f, 0.006f, 0.015f, 0.012f, br, bg, bb, spec = 0.9f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D WEAPON: Browning BAR M1918 Heavy Automatic Rifle
+     */
+    private fun buildHeavyBar(): GpuMesh {
+        val m = MeshBuilder(4096)
+        val wr = 0.39f; val wg = 0.22f; val wb = 0.11f
+        val sr = 0.19f; val sg = 0.21f; val sb = 0.23f
+
+        m.addBox(0f, -0.048f, 0.25f, 0.050f, 0.090f, 0.25f, wr, wg, wb, spec = 0.18f)
+        m.addBox(0f, 0.010f, 0.02f, 0.056f, 0.068f, 0.28f, sr, sg, sb, spec = 0.8f)
+        // Chunky wooden handguard
+        m.addBox(0f, -0.010f, -0.26f, 0.056f, 0.052f, 0.26f, wr * 1.05f, wg * 1.05f, wb * 1.05f, spec = 0.18f)
+        // 20-round vertical box magazine beneath receiver
+        m.addBox(0f, -0.088f, -0.06f, 0.032f, 0.13f, 0.085f, sr * 0.85f, sg * 0.85f, sb * 0.85f, spec = 0.78f)
+        // Barrel & lower gas tube
+        m.addCylinderZ(0f, 0.024f, -0.44f, 0.014f, 0.016f, 0.62f, 12, sr, sg, sb, spec = 0.86f)
+        m.addCylinderZ(0f, -0.002f, -0.36f, 0.011f, 0.011f, 0.42f, 10, sr * 0.9f, sg * 0.9f, sb * 0.9f, spec = 0.8f)
+        m.addBox(0f, 0.050f, -0.71f, 0.007f, 0.018f, 0.012f, sr, sg, sb, spec = 0.75f)
         return m.buildGpuMesh()
     }
 
     private fun buildFirstPersonHands(): GpuMesh {
         val m = MeshBuilder(2048)
         val kr = 0.76f; val kg = 0.58f; val kb = 0.47f
-        val cr = 0.46f; val cg = 0.42f; val cb = 0.30f // British khaki cuffs
+        val cr = 0.46f; val cg = 0.42f; val cb = 0.30f
 
         m.addBox(-0.07f, -0.11f, -0.10f, 0.068f, 0.068f, 0.22f, cr, cg, cb, spec = 0.05f)
         m.addSphere(-0.02f, -0.035f, -0.22f, 0.036f, 0.030f, 0.046f, 8, 10, kr, kg, kb, spec = 0.12f)
@@ -280,32 +375,124 @@ class ModelCatalog3D {
         return m.buildGpuMesh()
     }
 
-    /**
-     * British Army M1915 Brodie Steel Helmet (wide shallow dish brim)
-     */
     private fun buildSoldierHeadBrodie(): GpuMesh {
         val m = MeshBuilder(2048)
         m.addSphere(0f, 1.54f, 0f, 0.115f, 0.135f, 0.12f, 8, 12, 0.78f, 0.60f, 0.48f, spec = 0.12f)
         m.addBox(0f, 1.51f, 0.118f, 0.072f, 0.018f, 0.018f, 0.24f, 0.18f, 0.14f, spec = 0.05f)
-        // Brodie dome + signature wide flat steel rim
         m.addSphere(0f, 1.60f, 0f, 0.138f, 0.095f, 0.142f, 8, 14, 0.40f, 0.39f, 0.28f, spec = 0.45f, maxPhiRatio = 0.55f)
         m.addCylinderY(0f, 1.60f, 0f, 0.195f, 0.178f, 0.018f, 16, 0.38f, 0.37f, 0.27f, spec = 0.5f)
         return m.buildGpuMesh()
     }
 
-    /**
-     * Ottoman Empire Kabalak / Enveriye Wrapped Sun Helmet
-     */
     private fun buildSoldierHeadOttoman(): GpuMesh {
         val m = MeshBuilder(2048)
         m.addSphere(0f, 1.54f, 0f, 0.115f, 0.135f, 0.12f, 8, 12, 0.72f, 0.54f, 0.42f, spec = 0.12f)
         m.addBox(0f, 1.51f, 0.118f, 0.076f, 0.020f, 0.018f, 0.16f, 0.12f, 0.10f, spec = 0.05f)
-        // Wrapped Kabalak crown + front peak + neck cloth
         m.addCylinderY(0f, 1.64f, 0f, 0.135f, 0.120f, 0.12f, 12, 0.56f, 0.50f, 0.36f, spec = 0.08f)
         m.addSphere(0f, 1.70f, 0f, 0.122f, 0.065f, 0.122f, 6, 12, 0.58f, 0.52f, 0.38f, spec = 0.08f, maxPhiRatio = 0.52f)
         m.addBox(0f, 1.58f, 0.10f, 0.22f, 0.022f, 0.11f, 0.52f, 0.46f, 0.33f, spec = 0.08f)
-        // Small brass crescent badge on front
         m.addBox(0f, 1.64f, 0.132f, 0.032f, 0.032f, 0.012f, 0.86f, 0.72f, 0.30f, spec = 0.9f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * Greek Army M1915 Adrian Steel Helmet with signature central comb crest
+     */
+    private fun buildSoldierHeadGreek(): GpuMesh {
+        val m = MeshBuilder(2048)
+        m.addSphere(0f, 1.54f, 0f, 0.115f, 0.135f, 0.12f, 8, 12, 0.76f, 0.58f, 0.46f, spec = 0.12f)
+        m.addBox(0f, 1.51f, 0.118f, 0.072f, 0.018f, 0.018f, 0.18f, 0.15f, 0.12f, spec = 0.05f)
+        val gr = 0.26f; val gg = 0.37f; val gb = 0.50f
+        m.addSphere(0f, 1.61f, 0f, 0.132f, 0.115f, 0.138f, 8, 14, gr, gg, gb, spec = 0.62f, maxPhiRatio = 0.56f)
+        // Adrian crest comb along the top
+        m.addBox(0f, 1.725f, 0f, 0.032f, 0.040f, 0.20f, gr * 1.15f, gg * 1.15f, gb * 1.15f, spec = 0.75f)
+        // Slanted front & rear brim
+        m.addBox(0f, 1.60f, 0.12f, 0.24f, 0.016f, 0.10f, gr * 0.92f, gg * 0.92f, gb * 0.92f, spec = 0.55f)
+        m.addBox(0f, 1.60f, -0.11f, 0.22f, 0.016f, 0.08f, gr * 0.92f, gg * 0.92f, gb * 0.92f, spec = 0.55f)
+        // Brass Greek emblem badge
+        m.addBox(0f, 1.65f, 0.134f, 0.036f, 0.036f, 0.012f, 0.90f, 0.88f, 0.82f, spec = 0.85f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * Historical Commander Cap (Kalpak / Officer Peaked Cap with gold crest & stern mustache)
+     */
+    private fun buildSoldierHeadCommander(): GpuMesh {
+        val m = MeshBuilder(2048)
+        m.addSphere(0f, 1.54f, 0f, 0.118f, 0.138f, 0.124f, 8, 12, 0.78f, 0.60f, 0.48f, spec = 0.12f)
+        // Stern mustache
+        m.addBox(0f, 1.50f, 0.122f, 0.085f, 0.020f, 0.022f, 0.22f, 0.16f, 0.12f, spec = 0.05f)
+        // Tall officer Kalpak / dress cap
+        m.addCylinderY(0f, 1.67f, 0f, 0.138f, 0.128f, 0.15f, 14, 0.24f, 0.20f, 0.16f, spec = 0.18f)
+        m.addBox(0f, 1.61f, 0.118f, 0.20f, 0.020f, 0.09f, 0.12f, 0.12f, 0.14f, spec = 0.72f)
+        // Gold commander band & emblem
+        m.addCylinderY(0f, 1.61f, 0f, 0.142f, 0.142f, 0.026f, 14, 0.88f, 0.72f, 0.28f, spec = 0.92f)
+        m.addBox(0f, 1.68f, 0.138f, 0.044f, 0.044f, 0.016f, 0.95f, 0.80f, 0.30f, spec = 0.96f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D ARMOR: Brewster / Steel Plate Cuirass + Shoulder Shields
+     */
+    private fun buildArmorSteelCuirass(): GpuMesh {
+        val m = MeshBuilder(2048)
+        val sr = 0.28f; val sg = 0.31f; val sb = 0.34f
+        // Front armored chest plate
+        m.addBox(0f, 1.18f, 0.142f, 0.38f, 0.38f, 0.040f, sr, sg, sb, spec = 0.85f)
+        // Back armored plate
+        m.addBox(0f, 1.18f, -0.142f, 0.36f, 0.36f, 0.036f, sr * 0.9f, sg * 0.9f, sb * 0.9f, spec = 0.82f)
+        // Lower abdominal tasset strips
+        m.addBox(0f, 0.92f, 0.148f, 0.34f, 0.13f, 0.032f, sr * 0.85f, sg * 0.85f, sb * 0.85f, spec = 0.85f)
+        // Raised steel neck collar gorget
+        m.addBox(0f, 1.41f, 0.125f, 0.24f, 0.085f, 0.036f, sr * 1.1f, sg * 1.1f, sb * 1.1f, spec = 0.9f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D ARMOR: Heavy Layered Breastplate + Pauldrons
+     */
+    private fun buildArmorHeavyBreastplate(): GpuMesh {
+        val m = MeshBuilder(2048)
+        val sr = 0.24f; val sg = 0.27f; val sb = 0.31f
+        val br = 0.78f; val bg = 0.64f; val bb = 0.30f
+        m.addBox(0f, 1.17f, 0.145f, 0.40f, 0.40f, 0.046f, sr, sg, sb, spec = 0.88f)
+        m.addBox(0f, 1.17f, -0.145f, 0.38f, 0.38f, 0.040f, sr * 0.92f, sg * 0.92f, sb * 0.92f, spec = 0.85f)
+        // Armored shoulder pauldrons
+        m.addBox(-0.24f, 1.36f, 0f, 0.13f, 0.09f, 0.24f, sr * 1.12f, sg * 1.12f, sb * 1.12f, spec = 0.92f)
+        m.addBox(0.24f, 1.36f, 0f, 0.13f, 0.09f, 0.24f, sr * 1.12f, sg * 1.12f, sb * 1.12f, spec = 0.92f)
+        // Brass chest trim rivets
+        m.addBox(0f, 1.34f, 0.172f, 0.36f, 0.025f, 0.012f, br, bg, bb, spec = 0.95f)
+        m.addBox(0f, 1.00f, 0.172f, 0.36f, 0.025f, 0.012f, br, bg, bb, spec = 0.95f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D ARMOR/UNIFORM: Officer Gold Epaulettes, Crimson Sash & Medal Rack
+     */
+    private fun buildArmorOfficerCoat(): GpuMesh {
+        val m = MeshBuilder(2048)
+        val br = 0.90f; val bg = 0.74f; val bb = 0.28f
+        val rdR = 0.78f; val rdG = 0.10f; val rdB = 0.14f
+        // Golden fringed shoulder epaulettes
+        m.addBox(-0.23f, 1.40f, 0f, 0.14f, 0.048f, 0.14f, br, bg, bb, spec = 0.95f)
+        m.addBox(0.23f, 1.40f, 0f, 0.14f, 0.048f, 0.14f, br, bg, bb, spec = 0.95f)
+        // Diagonal crimson officer sash
+        m.addBox(0f, 0.94f, 0.142f, 0.45f, 0.095f, 0.022f, rdR, rdG, rdB, spec = 0.22f)
+        // Medal bar across left chest
+        m.addBox(0.11f, 1.24f, 0.138f, 0.12f, 0.045f, 0.014f, br, bg, bb, spec = 0.95f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D UNIFORM: Greek Evzone White Cross-belts & Fustanella Trim
+     */
+    private fun buildArmorEvzoneGear(): GpuMesh {
+        val m = MeshBuilder(2048)
+        val wR = 0.94f; val wG = 0.93f; val wB = 0.89f
+        m.addBox(-0.09f, 1.18f, 0.136f, 0.055f, 0.44f, 0.020f, wR, wG, wB, spec = 0.12f)
+        m.addBox(0.09f, 1.18f, 0.136f, 0.055f, 0.44f, 0.020f, wR, wG, wB, spec = 0.12f)
+        // White ceremonial fustanella skirt trim around hips
+        m.addCylinderY(0f, 0.78f, 0f, 0.27f, 0.22f, 0.24f, 14, wR, wG, wB, spec = 0.08f)
         return m.buildGpuMesh()
     }
 
@@ -338,9 +525,6 @@ class ModelCatalog3D {
         return m.buildGpuMesh()
     }
 
-    /**
-     * Authentic 3D Flag of Great Britain (Union Jack) — visible on both faces!
-     */
     private fun buildBritishUnionJackFlag(): GpuMesh {
         val m = MeshBuilder(4096)
         val x0 = 0.05f; val x1 = 1.55f
@@ -352,39 +536,29 @@ class ModelCatalog3D {
         val redR = 0.78f; val redG = 0.07f; val redB = 0.16f
         val whtR = 0.95f; val whtG = 0.95f; val whtB = 0.95f
 
-        // Base navy blue cloth
         m.addBox(cx, cy, 0f, x1 - x0, y1 - y0, 0.020f, navR, navG, navB, spec = 0.06f)
 
-        // Diagonal white saltires (front +Z and back -Z slightly proud)
         fun addDoubleSidedQuad(ax: Float, ay: Float, bx: Float, by: Float, cxp: Float, cyp: Float, dx: Float, dy: Float, zOff: Float, r: Float, g: Float, b: Float) {
             m.addQuad(Vec3(ax, ay, zOff), Vec3(bx, by, zOff), Vec3(cxp, cyp, zOff), Vec3(dx, dy, zOff), r, g, b, spec = 0.06f)
             m.addQuad(Vec3(dx, dy, -zOff), Vec3(cxp, cyp, -zOff), Vec3(bx, by, -zOff), Vec3(ax, ay, -zOff), r, g, b, spec = 0.06f)
         }
 
-        // White diagonals (top-left to bottom-right and bottom-left to top-right)
         val wDiag = 0.11f
         addDoubleSidedQuad(x0, y1 - wDiag, x0 + wDiag * 1.4f, y1, x1, y0 + wDiag, x1 - wDiag * 1.4f, y0, 0.013f, whtR, whtG, whtB)
         addDoubleSidedQuad(x0, y0 + wDiag, x1 - wDiag * 1.4f, y1, x1, y1 - wDiag, x0 + wDiag * 1.4f, y0, 0.013f, whtR, whtG, whtB)
 
-        // Red inner diagonals (St. Patrick saltire)
         val rDiag = 0.052f
         addDoubleSidedQuad(x0, y1 - rDiag, x0 + rDiag * 1.4f, y1, x1, y0 + rDiag, x1 - rDiag * 1.4f, y0, 0.016f, redR, redG, redB)
         addDoubleSidedQuad(x0, y0 + rDiag, x1 - rDiag * 1.4f, y1, x1, y1 - rDiag, x0 + rDiag * 1.4f, y0, 0.016f, redR, redG, redB)
 
-        // White St. George Cross fimbriation
         m.addBox(cx, cy, 0f, x1 - x0 + 0.004f, 0.28f, 0.036f, whtR, whtG, whtB, spec = 0.06f)
         m.addBox(cx, cy, 0f, 0.28f, y1 - y0 + 0.004f, 0.036f, whtR, whtG, whtB, spec = 0.06f)
-
-        // Red St. George Cross
         m.addBox(cx, cy, 0f, x1 - x0 + 0.006f, 0.17f, 0.042f, redR, redG, redB, spec = 0.08f)
         m.addBox(cx, cy, 0f, 0.17f, y1 - y0 + 0.006f, 0.042f, redR, redG, redB, spec = 0.08f)
 
         return m.buildGpuMesh()
     }
 
-    /**
-     * Authentic 3D Flag of the Ottoman Empire (Crimson field + White Crescent & 5-Pointed Star)
-     */
     private fun buildOttomanEmpireFlag(): GpuMesh {
         val m = MeshBuilder(4096)
         val x0 = 0.05f; val x1 = 1.55f
@@ -395,10 +569,8 @@ class ModelCatalog3D {
         val redR = 0.86f; val redG = 0.05f; val redB = 0.10f
         val whtR = 0.96f; val whtG = 0.96f; val whtB = 0.96f
 
-        // Crimson cloth
         m.addBox(cx, cy, 0f, x1 - x0, y1 - y0, 0.022f, redR, redG, redB, spec = 0.06f)
 
-        // Crescent built as C-arc segments around (cresX, cy) on both sides
         val cresX = x0 + (x1 - x0) * 0.40f
         val outerR = 0.25f
         val innerR = 0.19f
@@ -414,16 +586,9 @@ class ModelCatalog3D {
             val i1 = Vec3(cresX + innerOffX + cos(a1) * innerR, cy + sin(a1) * innerR, 0.015f)
             val i0 = Vec3(cresX + innerOffX + cos(a0) * innerR, cy + sin(a0) * innerR, 0.015f)
             m.addQuad(o0, i0, i1, o1, whtR, whtG, whtB, spec = 0.08f)
-
-            // Back side (-Z)
-            val bo0 = o0.copy(z = -0.015f)
-            val bo1 = o1.copy(z = -0.015f)
-            val bi1 = i1.copy(z = -0.015f)
-            val bi0 = i0.copy(z = -0.015f)
-            m.addQuad(bo1, bi1, bi0, bo0, whtR, whtG, whtB, spec = 0.08f)
+            m.addQuad(o1.copy(z = -0.015f), i1.copy(z = -0.015f), i0.copy(z = -0.015f), o0.copy(z = -0.015f), whtR, whtG, whtB, spec = 0.08f)
         }
 
-        // 5-Pointed Star to the right of crescent
         val starX = cresX + 0.30f
         val starOuter = 0.115f
         val starInner = 0.046f
@@ -437,14 +602,101 @@ class ModelCatalog3D {
             val center = Vec3(starX, cy, 0.016f)
             m.addTri(center, left, tip, whtR, whtG, whtB, spec = 0.08f)
             m.addTri(center, tip, right, whtR, whtG, whtB, spec = 0.08f)
-
-            val bTip = tip.copy(z = -0.016f)
-            val bLeft = left.copy(z = -0.016f)
-            val bRight = right.copy(z = -0.016f)
-            val bCenter = center.copy(z = -0.016f)
-            m.addTri(bCenter, bTip, bLeft, whtR, whtG, whtB, spec = 0.08f)
-            m.addTri(bCenter, bRight, bTip, whtR, whtG, whtB, spec = 0.08f)
+            m.addTri(center.copy(z = -0.016f), tip.copy(z = -0.016f), left.copy(z = -0.016f), whtR, whtG, whtB, spec = 0.08f)
+            m.addTri(center.copy(z = -0.016f), right.copy(z = -0.016f), tip.copy(z = -0.016f), whtR, whtG, whtB, spec = 0.08f)
         }
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D FLAG: Authentic Flag of Greece (9 blue & white stripes + canton white cross)
+     */
+    private fun buildGreekFlag(): GpuMesh {
+        val m = MeshBuilder(4096)
+        val x0 = 0.05f; val x1 = 1.55f
+        val y0 = 3.65f; val y1 = 4.62f
+        val totalH = y1 - y0
+        val stripeH = totalH / 9f
+        val cx = (x0 + x1) * 0.5f
+
+        val bR = 0.05f; val bG = 0.37f; val bB = 0.69f
+        val wR = 0.96f; val wG = 0.96f; val wB = 0.96f
+
+        for (i in 0 until 9) {
+            val isBlue = (i % 2 == 0)
+            val sy = y1 - (i + 0.5f) * stripeH
+            m.addBox(cx, sy, 0f, x1 - x0, stripeH + 0.002f, 0.020f,
+                if (isBlue) bR else wR,
+                if (isBlue) bG else wG,
+                if (isBlue) bB else wB,
+                spec = 0.06f
+            )
+        }
+        // Top-left blue canton with crisp white cross
+        val cantonW = stripeH * 5f
+        val cantonH = stripeH * 5f
+        val cantCx = x0 + cantonW * 0.5f
+        val cantCy = y1 - cantonH * 0.5f
+        m.addBox(cantCx, cantCy, 0f, cantonW, cantonH, 0.030f, bR, bG, bB, spec = 0.06f)
+        m.addBox(cantCx, cantCy, 0f, cantonW + 0.004f, stripeH * 1.05f, 0.038f, wR, wG, wB, spec = 0.08f)
+        m.addBox(cantCx, cantCy, 0f, stripeH * 1.05f, cantonH + 0.004f, 0.038f, wR, wG, wB, spec = 0.08f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D FLAG: Handheld Surrender White Flag (held high by enemies ready to be taken prisoner!)
+     */
+    private fun buildWhiteFlagHand(): GpuMesh {
+        val m = MeshBuilder(1024)
+        // Thin wooden stick raised above soldier's head
+        m.addCylinderY(0f, 0.65f, 0f, 0.022f, 0.018f, 1.35f, 8, 0.48f, 0.34f, 0.20f, spec = 0.12f)
+        // Crisp bright white waving cloth
+        m.addBox(0.32f, 1.12f, 0f, 0.60f, 0.42f, 0.024f, 0.97f, 0.97f, 0.95f, spec = 0.08f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D FIELD ARTILLERY CANNON (Static wheeled carriage + gun shield)
+     */
+    private fun buildCannonCarriage(): GpuMesh {
+        val m = MeshBuilder(4096)
+        val steelR = 0.26f; val steelG = 0.28f; val steelB = 0.25f
+        val woodR = 0.38f; val woodG = 0.26f; val woodB = 0.16f
+
+        // Left & right spoked wooden artillery wheels (radius 0.56)
+        for (wx in floatArrayOf(-0.78f, 0.78f)) {
+            m.addCylinderX(wx, 0.56f, 0f, 0.56f, 0.12f, 14, woodR, woodG, woodB, spec = 0.16f)
+            m.addCylinderX(wx, 0.56f, 0f, 0.15f, 0.20f, 10, steelR, steelG, steelB, spec = 0.72f)
+        }
+        // Main heavy steel axle
+        m.addCylinderX(0f, 0.56f, 0f, 0.08f, 1.72f, 10, steelR, steelG, steelB, spec = 0.75f)
+        // Slanted angled steel gun shield
+        m.addBox(0f, 0.98f, -0.18f, 1.44f, 0.92f, 0.08f, steelR * 1.1f, steelG * 1.1f, steelB * 1.1f, spec = 0.72f)
+        // Rear trail leg resting on the ground
+        m.addBox(0f, 0.36f, 0.95f, 0.28f, 0.18f, 2.0f, steelR * 0.9f, steelG * 0.9f, steelB * 0.9f, spec = 0.5f)
+        m.addBox(0f, 0.14f, 1.88f, 0.48f, 0.24f, 0.24f, steelR * 0.7f, steelG * 0.7f, steelB * 0.7f, spec = 0.4f)
+        // Brass ammo shells crate sitting beside trail
+        m.addBox(-1.12f, 0.26f, 0.65f, 0.55f, 0.52f, 0.45f, 0.46f, 0.36f, 0.20f, spec = 0.12f)
+        return m.buildGpuMesh()
+    }
+
+    /**
+     * NEW 3D FIELD ARTILLERY CANNON (Recoiling Barrel + Recoil Recuperator)
+     */
+    private fun buildCannonBarrel(): GpuMesh {
+        val m = MeshBuilder(2048)
+        val gunR = 0.22f; val gunG = 0.24f; val gunB = 0.26f
+        val brassR = 0.80f; val brassG = 0.64f; val brassB = 0.28f
+
+        // Breech block
+        m.addBox(0f, 0.94f, 0.45f, 0.30f, 0.28f, 0.42f, gunR * 1.1f, gunG * 1.1f, gunB * 1.1f, spec = 0.85f)
+        // Long main cannon barrel pointing toward -Z
+        m.addCylinderZ(0f, 0.94f, -0.82f, 0.11f, 0.15f, 2.45f, 14, gunR, gunG, gunB, spec = 0.88f)
+        // Brass reinforcement rings & muzzle lip
+        m.addCylinderZ(0f, 0.94f, -0.05f, 0.165f, 0.165f, 0.12f, 14, brassR, brassG, brassB, spec = 0.92f)
+        m.addCylinderZ(0f, 0.94f, -1.96f, 0.145f, 0.145f, 0.14f, 14, brassR, brassG, brassB, spec = 0.92f)
+        // Under-barrel hydro-pneumatic recoil cylinder
+        m.addCylinderZ(0f, 0.74f, -0.45f, 0.085f, 0.085f, 1.35f, 10, gunR * 0.9f, gunG * 0.9f, gunB * 0.9f, spec = 0.8f)
         return m.buildGpuMesh()
     }
 
@@ -456,13 +708,7 @@ class ModelCatalog3D {
             for (c in 0 until 4) {
                 val x = -0.85f + c * 0.56f + offsetX
                 val shade = 0.88f + ((row * 3 + c) % 4) * 0.04f
-                m.addSphere(
-                    cx = x, cy = y, cz = ((c % 2) * 0.04f - 0.02f),
-                    rx = 0.29f, ry = 0.135f, rz = 0.20f,
-                    stacks = 5, slices = 8,
-                    r = 0.65f * shade, g = 0.58f * shade, b = 0.43f * shade,
-                    spec = 0.04f
-                )
+                m.addSphere(x, y, ((c % 2) * 0.04f - 0.02f), 0.29f, 0.135f, 0.20f, 5, 8, 0.65f * shade, 0.58f * shade, 0.43f * shade, spec = 0.04f)
             }
         }
         return m.buildGpuMesh()
@@ -537,104 +783,100 @@ class ModelCatalog3D {
         return m.buildGpuMesh()
     }
 
-    /**
-     * WHOLE CITY: Multi-story Sandstone Townhouse (6.4m x 6.8m x 5.6m)
-     */
     private fun buildCityHouseLarge(): GpuMesh {
         val m = MeshBuilder(4096)
         val stR = 0.72f; val stG = 0.64f; val stB = 0.50f
         val wdR = 0.34f; val wdG = 0.23f; val wdB = 0.14f
         val winR = 0.12f; val winG = 0.13f; val winB = 0.15f
 
-        // Main limestone block
         m.addBox(0f, 3.1f, 0f, 6.4f, 6.2f, 5.6f, stR, stG, stB, spec = 0.06f)
-        // Roof parapet ledge
         m.addBox(0f, 6.4f, 0f, 6.7f, 0.55f, 5.9f, stR * 0.90f, stG * 0.90f, stB * 0.90f, spec = 0.06f)
-        // Small rooftop dome / stairwell
         m.addBox(-1.2f, 7.0f, -0.8f, 2.2f, 1.1f, 2.2f, stR * 0.95f, stG * 0.95f, stB * 0.95f, spec = 0.06f)
 
-        // Doors & windows on front (+Z) and back (-Z)
         for (zSide in floatArrayOf(2.82f, -2.82f)) {
-            // Wooden front door
             m.addBox(0f, 1.15f, zSide, 1.25f, 2.3f, 0.10f, wdR, wdG, wdB, spec = 0.12f)
-            // Upper floor shuttered windows
             for (wx in floatArrayOf(-1.8f, 0f, 1.8f)) {
                 m.addBox(wx, 4.3f, zSide, 0.85f, 1.25f, 0.10f, winR, winG, winB, spec = 0.3f)
                 m.addBox(wx, 5.02f, zSide, 1.05f, 0.16f, 0.16f, wdR, wdG, wdB, spec = 0.1f)
             }
         }
-        // Side windows (+X / -X)
         for (xSide in floatArrayOf(3.22f, -3.22f)) {
             for (wz in floatArrayOf(-1.4f, 1.4f)) {
                 m.addBox(xSide, 4.3f, wz, 0.10f, 1.20f, 0.85f, winR, winG, winB, spec = 0.3f)
                 m.addBox(xSide, 1.9f, wz, 0.10f, 1.05f, 0.78f, winR, winG, winB, spec = 0.3f)
             }
         }
-        // Wooden balcony overhang
         m.addBox(0f, 3.15f, 3.15f, 3.2f, 0.22f, 0.85f, wdR * 1.1f, wdG * 1.1f, wdB * 1.1f, spec = 0.08f)
         m.addBox(0f, 3.65f, 3.52f, 3.2f, 0.75f, 0.12f, wdR, wdG, wdB, spec = 0.08f)
         return m.buildGpuMesh()
     }
 
     /**
-     * WHOLE CITY: 2-Story Bazaar Corner Building with Arches & Warm Terracotta Trim
+     * NEW IZMIR CITY ARCHITECTURE: Aegean Neoclassical Mansion with Terracotta Roof & Blue Shutters
      */
+    private fun buildIzmirWaterfrontHouse(): GpuMesh {
+        val m = MeshBuilder(4096)
+        val wallR = 0.86f; val wallG = 0.82f; val wallB = 0.74f
+        val roofR = 0.66f; val roofG = 0.29f; val roofB = 0.20f
+        val bluR = 0.16f; val bluG = 0.36f; val bluB = 0.56f
+
+        m.addBox(0f, 3.5f, 0f, 6.2f, 7.0f, 5.4f, wallR, wallG, wallB, spec = 0.1f)
+        // Iconic pitched terracotta roof
+        m.addBox(0f, 7.25f, 0f, 6.8f, 0.55f, 6.0f, roofR, roofG, roofB, spec = 0.12f)
+        m.addBox(0f, 7.75f, 0f, 4.8f, 0.55f, 4.2f, roofR * 0.94f, roofG * 0.94f, roofB * 0.94f, spec = 0.12f)
+        // Blue Aegean window shutters on front & back
+        for (zSide in floatArrayOf(2.74f, -2.74f)) {
+            m.addBox(0f, 1.3f, zSide, 1.3f, 2.6f, 0.12f, 0.26f, 0.20f, 0.14f, spec = 0.15f)
+            for (wx in floatArrayOf(-1.8f, 0f, 1.8f)) {
+                m.addBox(wx, 4.6f, zSide, 0.90f, 1.35f, 0.10f, 0.12f, 0.16f, 0.20f, spec = 0.3f)
+                m.addBox(wx - 0.56f, 4.6f, zSide, 0.26f, 1.35f, 0.12f, bluR, bluG, bluB, spec = 0.15f)
+                m.addBox(wx + 0.56f, 4.6f, zSide, 0.26f, 1.35f, 0.12f, bluR, bluG, bluB, spec = 0.15f)
+            }
+        }
+        // Decorative stone balcony facing waterfront
+        m.addBox(0f, 3.45f, 3.15f, 3.8f, 0.24f, 0.90f, 0.92f, 0.90f, 0.85f, spec = 0.1f)
+        m.addBox(0f, 3.95f, 3.55f, 3.8f, 0.72f, 0.14f, 0.90f, 0.88f, 0.82f, spec = 0.1f)
+        return m.buildGpuMesh()
+    }
+
     private fun buildCityHouseBazaar(): GpuMesh {
         val m = MeshBuilder(4096)
         val stR = 0.68f; val stG = 0.56f; val stB = 0.43f
         val trR = 0.58f; val trG = 0.34f; val trB = 0.24f
 
-        // Upper story
         m.addBox(0f, 4.0f, 0f, 6.0f, 3.2f, 5.2f, stR, stG, stB, spec = 0.06f)
-        // Ground pillars & shaded colonnade
         m.addBox(-2.4f, 1.2f, 2.1f, 1.0f, 2.4f, 1.0f, stR * 0.92f, stG * 0.92f, stB * 0.92f, spec = 0.06f)
         m.addBox(2.4f, 1.2f, 2.1f, 1.0f, 2.4f, 1.0f, stR * 0.92f, stG * 0.92f, stB * 0.92f, spec = 0.06f)
         m.addBox(0f, 1.2f, -0.8f, 5.8f, 2.4f, 3.4f, stR * 0.86f, stG * 0.86f, stB * 0.86f, spec = 0.06f)
-        // Terracotta awning & parapet
         m.addBox(0f, 2.45f, 2.65f, 6.2f, 0.28f, 1.3f, trR, trG, trB, spec = 0.08f)
         m.addBox(0f, 5.75f, 0f, 6.25f, 0.40f, 5.45f, stR * 0.88f, stG * 0.88f, stB * 0.88f, spec = 0.06f)
-        // Upper windows
         for (wx in floatArrayOf(-1.6f, 0f, 1.6f)) {
             m.addBox(wx, 4.1f, 2.62f, 0.78f, 1.15f, 0.10f, 0.14f, 0.14f, 0.16f, spec = 0.25f)
         }
         return m.buildGpuMesh()
     }
 
-    /**
-     * WHOLE CITY: Tall Ottoman Stone Clocktower / Minaret Landmark
-     */
     private fun buildCityTower(): GpuMesh {
         val m = MeshBuilder(4096)
         val stR = 0.74f; val stG = 0.68f; val stB = 0.56f
-        // Stone base plinth
         m.addBox(0f, 2.2f, 0f, 4.2f, 4.4f, 4.2f, stR * 0.92f, stG * 0.92f, stB * 0.92f, spec = 0.08f)
-        // Main tall shaft
         m.addBox(0f, 8.2f, 0f, 3.0f, 8.0f, 3.0f, stR, stG, stB, spec = 0.08f)
-        // Gallery balcony ring
         m.addBox(0f, 11.8f, 0f, 3.8f, 0.65f, 3.8f, stR * 0.86f, stG * 0.86f, stB * 0.86f, spec = 0.1f)
-        // Clock faces on 4 sides
         for (s in floatArrayOf(1.52f, -1.52f)) {
             m.addBox(0f, 9.8f, s, 1.3f, 1.3f, 0.08f, 0.92f, 0.88f, 0.78f, spec = 0.2f)
             m.addBox(s, 9.8f, 0f, 0.08f, 1.3f, 1.3f, 0.92f, 0.88f, 0.78f, spec = 0.2f)
         }
-        // Lead dome & brass finial spire
         m.addSphere(0f, 13.0f, 0f, 1.55f, 1.45f, 1.55f, 8, 14, 0.26f, 0.30f, 0.34f, spec = 0.55f, maxPhiRatio = 0.55f)
         m.addCylinderY(0f, 14.9f, 0f, 0.08f, 0.03f, 1.6f, 8, 0.85f, 0.70f, 0.30f, spec = 0.9f)
         return m.buildGpuMesh()
     }
 
-    /**
-     * WHOLE CITY: Fortified Stone City Gatehouse
-     */
     private fun buildCityGate(): GpuMesh {
         val m = MeshBuilder(2048)
         val stR = 0.64f; val stG = 0.58f; val stB = 0.48f
-        // Left & right bastion towers
         m.addBox(-4.2f, 2.8f, 0f, 3.0f, 5.6f, 3.4f, stR, stG, stB, spec = 0.06f)
         m.addBox(4.2f, 2.8f, 0f, 3.0f, 5.6f, 3.4f, stR, stG, stB, spec = 0.06f)
-        // Overhead gatehouse bridge (walkable underneath!)
         m.addBox(0f, 4.6f, 0f, 5.6f, 2.0f, 2.6f, stR * 0.94f, stG * 0.94f, stB * 0.94f, spec = 0.06f)
-        // Crenellations
         for (cx in listOf(-5.0f, -3.4f, -1.6f, 0f, 1.6f, 3.4f, 5.0f)) {
             m.addBox(cx, 5.85f, 1.1f, 0.8f, 0.55f, 0.5f, stR * 0.88f, stG * 0.88f, stB * 0.88f, spec = 0.06f)
         }
@@ -648,20 +890,16 @@ class ModelCatalog3D {
         m.addBox(1.1f, 1.1f, -0.7f, 0.10f, 2.2f, 0.10f, wr, wg, wb, spec = 0.08f)
         m.addBox(-1.1f, 1.1f, 0.7f, 0.10f, 2.2f, 0.10f, wr, wg, wb, spec = 0.08f)
         m.addBox(1.1f, 1.1f, 0.7f, 0.10f, 2.2f, 0.10f, wr, wg, wb, spec = 0.08f)
-        // Slanted canvas canopy
         m.addBox(0f, 2.25f, 0f, 2.5f, 0.10f, 1.8f, 0.76f, 0.34f, 0.22f, spec = 0.05f)
-        // Counter table
         m.addBox(0f, 0.82f, 0.2f, 2.2f, 0.16f, 0.8f, wr * 1.1f, wg * 1.1f, wb * 1.1f, spec = 0.08f)
         return m.buildGpuMesh()
     }
 
     private fun buildPalmTree(): GpuMesh {
         val m = MeshBuilder(2048)
-        // Segmented trunk
         for (i in 0 until 6) {
             m.addCylinderY(i * 0.08f, 0.45f + i * 0.85f, 0f, 0.24f - i * 0.015f, 0.22f - i * 0.015f, 0.90f, 8, 0.44f, 0.33f, 0.22f, spec = 0.06f)
         }
-        // Crown of palm fronds
         val topX = 0.40f
         val topY = 5.4f
         for (f in 0 until 7) {
@@ -675,7 +913,6 @@ class ModelCatalog3D {
                 Vec3(topX + dx * 1.1f + dz * 0.22f, topY + 0.35f, dz * 1.1f - dx * 0.22f),
                 0.24f, 0.44f, 0.20f, spec = 0.1f
             )
-            // Back face so fronds are visible from below too
             m.addQuad(
                 Vec3(topX + dx * 1.1f + dz * 0.22f, topY + 0.35f, dz * 1.1f - dx * 0.22f),
                 Vec3(topX + dx * 2.1f, topY - 0.35f, dz * 2.1f),
@@ -701,7 +938,6 @@ class ModelCatalog3D {
 
     private fun buildBloodDecal(): GpuMesh {
         val m = MeshBuilder(512)
-        // Flat crimson blood splatter disc slightly above ground
         m.addCylinderY(0f, 0.03f, 0f, 0.62f, 0.62f, 0.02f, 12, 0.48f, 0.03f, 0.04f, a = 0.88f, spec = 0.65f)
         return m.buildGpuMesh()
     }
@@ -716,16 +952,30 @@ class ModelCatalog3D {
         trenchShotgunBody.release()
         mauserC96Body.release()
         stripLmgBody.release()
+        antiTankRifleBody.release()
+        lugerCarbineBody.release()
+        mannlicherRifleBody.release()
+        heavyBarBody.release()
         fpArms.release()
         soldierTorso.release()
         soldierHeadBrodie.release()
         soldierHeadOttoman.release()
+        soldierHeadGreek.release()
+        soldierHeadCommander.release()
+        armorSteelCuirass.release()
+        armorHeavyBreastplate.release()
+        armorOfficerCoat.release()
+        armorEvzoneGear.release()
         soldierLeg.release()
         soldierArm.release()
         worldRifle.release()
         flagPole.release()
         britishFlagCloth.release()
         ottomanFlagCloth.release()
+        greekFlagCloth.release()
+        whiteFlagHand.release()
+        fieldCannonCarriage.release()
+        fieldCannonBarrel.release()
         sandbagWall.release()
         timberWall.release()
         barbedWire.release()
@@ -734,6 +984,7 @@ class ModelCatalog3D {
         troopShip.release()
         cityHouseLarge.release()
         cityHouseBazaar.release()
+        izmirWaterfrontHouse.release()
         cityTower.release()
         cityGate.release()
         marketStall.release()

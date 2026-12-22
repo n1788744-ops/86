@@ -16,12 +16,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.game.model.GameCatalog
 import com.example.game.model.GameScreen
 import com.example.game.render3d.BattleGLRenderer
 import com.example.game.viewmodel.GameViewModel
 import com.example.ui.screens.BattleHudOverlay
 import com.example.ui.screens.CampaignScreen
 import com.example.ui.screens.ClassLoadoutScreen
+import com.example.ui.screens.FactionSelectScreen
+import com.example.ui.screens.HistoricalCharactersScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShopScreen
@@ -71,6 +74,7 @@ private fun Ww1GameRoot(viewModel: GameViewModel) {
     battleRenderer.simulation = activeSim
     battleRenderer.isMenuPreviewMode = (currentScreen != GameScreen.BATTLE) || isPaused
     battleRenderer.menuBiome = selectedChapter.theatre
+    battleRenderer.previewFaction = profile.activeFaction
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (currentScreen == GameScreen.MAIN_MENU || currentScreen == GameScreen.BATTLE) {
@@ -91,13 +95,23 @@ private fun Ww1GameRoot(viewModel: GameViewModel) {
         }
 
         when (currentScreen) {
+            GameScreen.FACTION_SELECT -> {
+                FactionSelectScreen(
+                    initialFaction = profile.activeFaction,
+                    allowBack = profile.hasSelectedFaction,
+                    onConfirmFaction = { faction -> viewModel.chooseFaction(faction) },
+                    onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) }
+                )
+            }
             GameScreen.MAIN_MENU -> {
                 MainMenuScreen(
                     profile = profile,
+                    onOpenFactionSelect = { viewModel.navigateTo(GameScreen.FACTION_SELECT) },
                     onOpenCampaign = { viewModel.navigateTo(GameScreen.CAMPAIGN) },
+                    onOpenIzmirBattle = { viewModel.startBattle(GameCatalog.chapters.last()) },
                     onOpenClasses = { viewModel.navigateTo(GameScreen.CLASS_LOADOUT) },
+                    onOpenHeroes = { viewModel.navigateTo(GameScreen.HISTORICAL_CHARACTERS) },
                     onOpenShop = { viewModel.navigateTo(GameScreen.SHOP) },
-                    onQuickBattle = { viewModel.startBattle(com.example.game.model.GameCatalog.chapters[2]) }, // Gaza 3D City quick battle!
                     onOpenSettings = { viewModel.navigateTo(GameScreen.SETTINGS) }
                 )
             }
@@ -125,6 +139,14 @@ private fun Ww1GameRoot(viewModel: GameViewModel) {
                     onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) }
                 )
             }
+            GameScreen.HISTORICAL_CHARACTERS -> {
+                HistoricalCharactersScreen(
+                    profile = profile,
+                    onSelectHero = { viewModel.selectHero(it) },
+                    onDeployBattle = { viewModel.startBattle(selectedChapter) },
+                    onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) }
+                )
+            }
             GameScreen.SHOP -> {
                 ShopScreen(
                     profile = profile,
@@ -132,6 +154,7 @@ private fun Ww1GameRoot(viewModel: GameViewModel) {
                     onBuyWeapon = { viewModel.buyWeapon(it) },
                     onEquipWeapon = { viewModel.equipWeaponFromShop(it) },
                     onBuyUniform = { viewModel.buyUniform(it) },
+                    onEquipUniform = { viewModel.equipUniformFromShop(it) },
                     onBuyConsumable = { viewModel.buyConsumable(it) },
                     onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) }
                 )

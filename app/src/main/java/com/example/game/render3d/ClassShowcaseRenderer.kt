@@ -3,6 +3,7 @@ package com.example.game.render3d
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import com.example.game.model.Faction
 import com.example.game.model.SoldierClass
 import com.example.game.model.UniformStyle
 import com.example.game.model.WeaponType
@@ -20,7 +21,10 @@ class ClassShowcaseRenderer : GLSurfaceView.Renderer {
     private val mvpMat = FloatArray(16)
 
     @Volatile
-    var uniformStyle: UniformStyle = UniformStyle.BRITISH_KHAKI
+    var faction: Faction = Faction.TURKEY
+
+    @Volatile
+    var uniformStyle: UniformStyle = UniformStyle.OTTOMAN_TURKISH_FIELD
 
     @Volatile
     var weaponType: WeaponType = WeaponType.BOLT_RIFLE
@@ -77,9 +81,13 @@ class ClassShowcaseRenderer : GLSurfaceView.Renderer {
         drawProp(models.sandbagWall, 1.25f, 0f, -1.35f, -18f, 0.85f)
         drawProp(models.timberWall, 0f, 0f, -1.65f, 0f, 1.1f)
         drawProp(models.supplyCrate, -0.85f, 0f, -0.35f, 24f, 0.75f)
-        // Standing Union Jack banner in background
         drawProp(models.flagPole, 1.15f, -1.75f, -1.1f, 0f, 0.82f)
-        drawProp(models.britishFlagCloth, 1.15f, -1.75f, -1.1f, -20f, 0.82f)
+        val flagMesh = when (faction) {
+            Faction.GREAT_BRITAIN -> models.britishFlagCloth
+            Faction.TURKEY -> models.ottomanFlagCloth
+            Faction.GREECE -> models.greekFlagCloth
+        }
+        drawProp(flagMesh, 1.15f, -1.75f, -1.1f, -20f, 0.82f)
 
         val cHex = uniformStyle.coatColorHex
         val coatRgb = floatArrayOf(
@@ -101,8 +109,10 @@ class ClassShowcaseRenderer : GLSurfaceView.Renderer {
             isCrouching = false,
             isDead = false,
             deathProgress = 0f,
-            isBritish = true,
+            faction = faction,
             coatRgb = coatRgb,
+            armorKind = uniformStyle.armorKind,
+            isCommander = soldierClass == SoldierClass.OFFICER,
             scale = 1.0f
         )
 
@@ -115,6 +125,10 @@ class ClassShowcaseRenderer : GLSurfaceView.Renderer {
             WeaponType.TRENCH_SHOTGUN -> models.trenchShotgunBody
             WeaponType.MAUSER_PISTOL -> models.mauserC96Body
             WeaponType.STRIP_LMG -> models.stripLmgBody
+            WeaponType.ANTI_TANK_RIFLE -> models.antiTankRifleBody
+            WeaponType.LUGER_CARBINE -> models.lugerCarbineBody
+            WeaponType.MANNLICHER_RIFLE -> models.mannlicherRifleBody
+            WeaponType.HEAVY_BAR -> models.heavyBarBody
         }
         Matrix.setIdentityM(modelMat, 0)
         Matrix.translateM(modelMat, 0, 0f, 0.28f, 0.95f)

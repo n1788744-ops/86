@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.game.model.Faction
 import com.example.game.model.GameCatalog
 import com.example.game.model.ShopConsumable
 import com.example.game.model.UniformStyle
@@ -20,11 +21,15 @@ private val Context.gameDataStore: DataStore<Preferences> by preferencesDataStor
 data class PlayerProfileState(
     val level: Int = 1,
     val xp: Int = 0,
-    val stars: Int = 350,
+    val stars: Int = 450,
     val completedChaptersCount: Int = 0,
+    val prisonersCapturedTotal: Int = 0,
+    val hasSelectedFaction: Boolean = false,
+    val selectedFactionId: String = Faction.TURKEY.id,
+    val selectedHeroId: String = "mustafa_kemal",
     val selectedClassId: String = "rifleman",
     val selectedWeaponId: String = "lee_enfield",
-    val selectedUniformId: String = "british_khaki",
+    val selectedUniformId: String = "ottoman_turkish_field",
     val selectedPerkId: String = "hardened",
     val unlockedItemIds: Set<String> = DEFAULT_UNLOCKED_IDS,
     val medkitCount: Int = 2,
@@ -37,6 +42,7 @@ data class PlayerProfileState(
     val invertY: Boolean = false,
     val bloodEffectsEnabled: Boolean = true
 ) {
+    val activeFaction: Faction get() = Faction.fromId(selectedFactionId)
     val xpForNextLevel: Int get() = 400 + (level - 1) * 200
 
     companion object {
@@ -54,6 +60,10 @@ class GamePreferencesRepository(private val context: Context) {
         val XP = intPreferencesKey("player_xp")
         val STARS = intPreferencesKey("player_stars")
         val COMPLETED_CHAPTERS = intPreferencesKey("completed_chapters")
+        val PRISONERS_TOTAL = intPreferencesKey("prisoners_captured_total")
+        val HAS_SELECTED_FACTION = booleanPreferencesKey("has_selected_faction")
+        val SELECTED_FACTION = stringPreferencesKey("selected_faction")
+        val SELECTED_HERO = stringPreferencesKey("selected_hero")
         val SELECTED_CLASS = stringPreferencesKey("selected_class")
         val SELECTED_WEAPON = stringPreferencesKey("selected_weapon")
         val SELECTED_UNIFORM = stringPreferencesKey("selected_uniform")
@@ -77,14 +87,20 @@ class GamePreferencesRepository(private val context: Context) {
         } else {
             PlayerProfileState.DEFAULT_UNLOCKED_IDS + rawUnlocked.split(",").filter { it.isNotBlank() }
         }
+        val factionId = prefs[Keys.SELECTED_FACTION] ?: Faction.TURKEY.id
+        val faction = Faction.fromId(factionId)
         PlayerProfileState(
             level = prefs[Keys.LEVEL] ?: 1,
             xp = prefs[Keys.XP] ?: 0,
-            stars = prefs[Keys.STARS] ?: 350,
+            stars = prefs[Keys.STARS] ?: 450,
             completedChaptersCount = prefs[Keys.COMPLETED_CHAPTERS] ?: 0,
+            prisonersCapturedTotal = prefs[Keys.PRISONERS_TOTAL] ?: 0,
+            hasSelectedFaction = prefs[Keys.HAS_SELECTED_FACTION] ?: false,
+            selectedFactionId = faction.id,
+            selectedHeroId = prefs[Keys.SELECTED_HERO] ?: faction.defaultHeroId,
             selectedClassId = prefs[Keys.SELECTED_CLASS] ?: "rifleman",
             selectedWeaponId = prefs[Keys.SELECTED_WEAPON] ?: "lee_enfield",
-            selectedUniformId = prefs[Keys.SELECTED_UNIFORM] ?: "british_khaki",
+            selectedUniformId = prefs[Keys.SELECTED_UNIFORM] ?: faction.defaultUniformId,
             selectedPerkId = prefs[Keys.SELECTED_PERK] ?: "hardened",
             unlockedItemIds = parsedUnlocked,
             medkitCount = prefs[Keys.MEDKIT_COUNT] ?: 2,
@@ -97,6 +113,21 @@ class GamePreferencesRepository(private val context: Context) {
             invertY = prefs[Keys.INVERT_Y] ?: false,
             bloodEffectsEnabled = prefs[Keys.BLOOD_EFFECTS] ?: true
         )
+    }
+
+    suspend fun selectFaction(faction: Faction) {
+        context.gameDataStore.edit { prefs ->
+            prefs[Keys.HAS_SELECTED_FACTION] = true
+            prefs[Keys.SELECTED_FACTION] = faction.id
+            prefs[Keys.SELECTED_HERO] = faction.defaultHeroId
+            prefs[Keys.SELECTED_UNIFORM] = faction.defaultUniformId
+        }
+    }
+
+    suspend fun selectHero(heroId: String) {
+        context.gameDataStore.edit { prefs ->
+            prefs[Keys.SELECTED_HERO] = heroId
+        }
     }
 
     suspend fun saveLoadout(
@@ -134,7 +165,7 @@ class GamePreferencesRepository(private val context: Context) {
     suspend fun purchaseUnlockable(itemId: String, costStars: Int): Boolean {
         var success = false
         context.gameDataStore.edit { prefs ->
-            val currentStars = prefs[Keys.STARS] ?: 350
+            val currentStars = prefs[Keys.STARS] ?: 450
             val existing = (prefs[Keys.UNLOCKED_ITEMS]?.split(",")?.filter { it.isNotBlank() }?.toSet()
                 ?: emptySet()) + PlayerProfileState.DEFAULT_UNLOCKED_IDS
             if (!existing.contains(itemId) && currentStars >= costStars) {
@@ -149,7 +180,7 @@ class GamePreferencesRepository(private val context: Context) {
     suspend fun purchaseConsumable(item: ShopConsumable): Boolean {
         var success = false
         context.gameDataStore.edit { prefs ->
-            val currentStars = prefs[Keys.STARS] ?: 350
+            val currentStars = prefs[Keys.STARS] ?: 450
             if (currentStars >= item.priceStars) {
                 prefs[Keys.STARS] = currentStars - item.priceStars
                 when (item) {
@@ -190,6 +221,7 @@ class GamePreferencesRepository(private val context: Context) {
     suspend fun recordBattleReward(
         earnedXp: Int,
         earnedStars: Int,
+        prisonersCaptured: Int,
         chapterCompletedIndex: Int?
     ) {
         context.gameDataStore.edit { prefs ->
@@ -201,7 +233,8 @@ class GamePreferencesRepository(private val context: Context) {
             }
             prefs[Keys.LEVEL] = level
             prefs[Keys.XP] = xp
-            prefs[Keys.STARS] = (prefs[Keys.STARS] ?: 350) + earnedStars
+            prefs[Keys.STARS] = (prefs[Keys.STARS] ?: 450) + earnedStars
+            prefs[Keys.PRISONERS_TOTAL] = (prefs[Keys.PRISONERS_TOTAL] ?: 0) + prisonersCaptured
             if (chapterCompletedIndex != null) {
                 val prev = prefs[Keys.COMPLETED_CHAPTERS] ?: 0
                 if (chapterCompletedIndex + 1 > prev) {

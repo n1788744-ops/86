@@ -3,6 +3,10 @@ package com.example.game.engine
 import com.example.game.audio.SfxType
 import com.example.game.audio.Ww1AudioEngine
 import com.example.game.model.CampaignChapter
+import com.example.game.model.Faction
+import com.example.game.model.GameCatalog
+import com.example.game.model.HeroBonusKind
+import com.example.game.model.HistoricalCharacter
 import com.example.game.model.SoldierClass
 import com.example.game.model.TheatreBiome
 import com.example.game.model.UniformStyle
@@ -10,6 +14,7 @@ import com.example.game.model.WeaponSpec
 import com.example.game.model.WeaponType
 import com.example.game.render3d.BattlefieldSceneBuilder
 import com.example.game.render3d.BoxCollider2D
+import com.example.game.render3d.CannonSpot
 import com.example.game.render3d.Math3D
 import com.example.game.render3d.SectorFlagSpot
 import com.example.game.render3d.Vec3
@@ -19,7 +24,7 @@ import kotlin.random.Random
 
 data class SoldierEntity(
     val id: Int,
-    val isBritish: Boolean,
+    val isAlly: Boolean,
     var x: Float,
     var y: Float,
     var z: Float,
@@ -34,7 +39,20 @@ data class SoldierEntity(
     var isDead: Boolean = false,
     var deathTimer: Float = 0f,
     var fireCooldown: Float = 1.2f,
-    var muzzleFlashTimer: Float = 0f
+    var muzzleFlashTimer: Float = 0f,
+    var isCommander: Boolean = false,
+    val displayNameRu: String = "",
+    var isSurrendering: Boolean = false,
+    var surrenderTimer: Float = 0f
+)
+
+data class CannonState(
+    val spot: CannonSpot,
+    var yawDeg: Float = spot.yawDeg,
+    var cooldown: Float = 0f,
+    var recoilOffset: Float = 0f,
+    var muzzleFlashTimer: Float = 0f,
+    var shellsRemaining: Int = 10
 )
 
 data class TracerVfx(
@@ -45,7 +63,8 @@ data class TracerVfx(
     val vy: Float,
     val vz: Float,
     var life: Float,
-    val isEnemy: Boolean
+    val isEnemy: Boolean,
+    val isShell: Boolean = false
 )
 
 data class BurstVfx(
@@ -87,6 +106,9 @@ enum class BattleOutcome {
 data class HudSnapshot(
     val chapterTitle: String = "",
     val objectiveText: String = "",
+    val playerFaction: Faction = Faction.TURKEY,
+    val enemyFaction: Faction = Faction.GREECE,
+    val heroNameRu: String = "",
     val health: Int = 100,
     val maxHealth: Int = 100,
     val ammoInMag: Int = 8,
@@ -98,11 +120,19 @@ data class HudSnapshot(
     val isCrouching: Boolean = false,
     val kills: Int = 0,
     val targetKills: Int = 12,
+    val prisonersCaptured: Int = 0,
+    val surrenderingEnemiesCount: Int = 0,
+    val canCapturePrisoner: Boolean = false,
+    val surrenderTargetNameRu: String = "",
+    val canFireCannon: Boolean = false,
+    val cannonReady: Boolean = false,
+    val cannonCooldownSec: Int = 0,
+    val cannonShells: Int = 0,
     val sectorsCaptured: Int = 0,
     val totalSectors: Int = 2,
     val activeSectorName: String? = null,
     val activeSectorProgress: Float = 0f,
-    val activeSectorIsBritish: Boolean = false,
+    val activeSectorOwnedByPlayer: Boolean = false,
     val hitMarkerAlpha: Float = 0f,
     val killMarker: Boolean = false,
     val damageFlashAlpha: Float = 0f,
@@ -124,6 +154,8 @@ class BattleSimulation(
     val weapon: WeaponSpec,
     val uniform: UniformStyle,
     val perkId: String,
+    val playerFaction: Faction = Faction.TURKEY,
+    val activeHero: HistoricalCharacter = GameCatalog.heroById(playerFaction.defaultHeroId),
     initialMedkits: Int = 0,
     armorBonusHp: Int = 0,
     extraOrdnance: Boolean = false,
@@ -131,6 +163,8 @@ class BattleSimulation(
     private val onMedkitConsumed: ((Int) -> Unit)? = null,
     private val audio: Ww1AudioEngine
 ) {
+    val enemyFaction: Faction = playerFaction.defaultOpponent()
+    private val enemyHero: HistoricalCharacter = GameCatalog.heroesForFaction(enemyFaction).first()
     private val rng = Random(System.currentTimeMillis())
 
     private val colliders: List<BoxCollider2D>
@@ -140,7 +174,9 @@ class BattleSimulation(
     var playerZ = 18.2f
     var playerYaw = 0f
     var playerPitch = -3f
-    var maxHealth = (soldierClass.maxHealth + armorBonusHp).toFloat()
+
+    private val heroBonusHp = if (activeHero.bonusKind == HeroBonusKind.HEALTH_REGEN) 25 else if (activeHero.bonusKind == HeroBonusKind.FAST_RELOAD) 15 else 0
+    var maxHealth = (soldierClass.maxHealth + uniform.armorHpBonus + armorBonusHp + heroBonusHp).toFloat()
     var health = maxHealth
 
     var ammoInMag = weapon.magazineSize
@@ -160,7 +196,7 @@ class BattleSimulation(
     var moveInputX = 0f
     var moveInputY = 0f
 
-    var specialCooldownRemaining = if (extraOrdnance) 0f else 0f
+    var specialCooldownRemaining = 0f
     var medkitsRemaining = initialMedkits
     var whistleTimer = 0f
     var hitMarkerTimer = 0f
@@ -172,20 +208,23 @@ class BattleSimulation(
     private var regenCooldown = 0f
 
     var kills = 0
+    var prisonersCaptured = 0
     var elapsedTime = 0f
     var outcome = BattleOutcome.PLAYING
     private var battleFeed = chapter.objectiveTitleRu
     private var feedTimer = 6f
-    private var artilleryTimer = 6.0f
+    private var artilleryTimer = 6.5f
     private var shipSmokeTimer = 0f
     private var nextEntityId = 1
     private var enemyRespawnTimer = 1.5f
+    private var enemyCommanderSpawned = false
 
     var lookSensitivity = 1.0f
     var aimAssistEnabled = true
     var invertY = false
 
     val soldiers = mutableListOf<SoldierEntity>()
+    val cannons = mutableListOf<CannonState>()
     val tracers = mutableListOf<TracerVfx>()
     val particles = mutableListOf<BurstVfx>()
     val bloodDecals = mutableListOf<BloodDecal>()
@@ -198,31 +237,43 @@ class BattleSimulation(
         builtMeta.sectors.forEach { spot ->
             sectors.add(SectorState(spot))
         }
+        builtMeta.cannons.forEach { c ->
+            cannons.add(
+                CannonState(
+                    spot = c,
+                    yawDeg = c.yawDeg,
+                    shellsRemaining = if (extraOrdnance) 16 else 10
+                )
+            )
+        }
 
         playerY = Math3D.terrainHeightAt(playerX, playerZ, chapter.theatre)
 
-        // Spawn 4 British squadmates in friendly start zone
+        // Spawn 4 allied squadmates; squadmate 0 is your selected Historical Commander!
         for (i in 0 until 4) {
             val sx = -7.5f + i * 5f
             val sz = 18.0f + (i % 2) * 1.1f
             val resolved = resolveColliders(sx, sz, 0.55f)
+            val isCmd = (i == 0)
             soldiers.add(
                 SoldierEntity(
                     id = nextEntityId++,
-                    isBritish = true,
+                    isAlly = true,
                     x = resolved.first,
                     y = Math3D.terrainHeightAt(resolved.first, resolved.second, chapter.theatre),
                     z = resolved.second,
                     yawDeg = 180f,
                     targetX = resolved.first,
                     targetZ = 10f,
-                    hp = 125f,
-                    maxHp = 125f
+                    hp = if (isCmd) 190f else 125f,
+                    maxHp = if (isCmd) 190f else 125f,
+                    isCommander = isCmd,
+                    displayNameRu = if (isCmd) activeHero.nameRu else ""
                 )
             )
         }
 
-        // Spawn initial Ottoman defenders across city streets / coastal trenches
+        // Spawn initial enemy defenders (including enemy historical commander!)
         for (i in 0 until 7) {
             spawnEnemy(initialWave = true, idx = i)
         }
@@ -240,10 +291,11 @@ class BattleSimulation(
     }
 
     private fun spawnEnemy(initialWave: Boolean = false, idx: Int = 0) {
-        val sx = if (chapter.theatre == TheatreBiome.GAZA_CITY || chapter.theatre == TheatreBiome.JERUSALEM_CITADEL) {
-            // Spawn in open central avenue or side streets
-            val lane = idx % 3
-            when (lane) {
+        val isCity = chapter.theatre == TheatreBiome.GAZA_CITY ||
+            chapter.theatre == TheatreBiome.JERUSALEM_CITADEL ||
+            chapter.theatre == TheatreBiome.IZMIR_CITY
+        val sx = if (isCity) {
+            when (idx % 3) {
                 0 -> (rng.nextFloat() * 10f) - 5f
                 1 -> -17f + (rng.nextFloat() * 3f - 1.5f)
                 else -> 17f + (rng.nextFloat() * 3f - 1.5f)
@@ -257,11 +309,14 @@ class BattleSimulation(
             -22f - rng.nextFloat() * 16f
         }
         val pos = resolveColliders(sx, sz, 0.6f)
-        val baseHp = if (chapter.index >= 2) 108f else 92f
+        val spawnAsCommander = !enemyCommanderSpawned && (idx == 4 || !initialWave)
+        if (spawnAsCommander) enemyCommanderSpawned = true
+        val baseHp = if (spawnAsCommander) 185f else if (chapter.index >= 2) 108f else 92f
+
         soldiers.add(
             SoldierEntity(
                 id = nextEntityId++,
-                isBritish = false,
+                isAlly = false,
                 x = pos.first,
                 y = Math3D.terrainHeightAt(pos.first, pos.second, chapter.theatre),
                 z = pos.second,
@@ -270,15 +325,17 @@ class BattleSimulation(
                 targetZ = (pos.second + 6f).coerceAtMost(8f),
                 hp = baseHp,
                 maxHp = baseHp,
-                fireCooldown = 1.0f + rng.nextFloat() * 1.5f
+                fireCooldown = 1.0f + rng.nextFloat() * 1.5f,
+                isCommander = spawnAsCommander,
+                displayNameRu = if (spawnAsCommander) enemyHero.nameRu else ""
             )
         )
     }
 
     fun eyePosition(): Vec3 {
         val eyeHeight = if (isCrouching) 1.12f else 1.62f
-        val shakeX = if (cameraShake > 0f) (rng.nextFloat() - 0.5f) * cameraShake * 0.14f else 0f
-        val shakeY = if (cameraShake > 0f) (rng.nextFloat() - 0.5f) * cameraShake * 0.14f else 0f
+        val shakeX = if (cameraShake > 0f) (rng.nextFloat() - 0.5f) * cameraShake * 0.16f else 0f
+        val shakeY = if (cameraShake > 0f) (rng.nextFloat() - 0.5f) * cameraShake * 0.16f else 0f
         return Vec3(playerX + shakeX, playerY + eyeHeight + shakeY, playerZ)
     }
 
@@ -308,12 +365,103 @@ class BattleSimulation(
         onMedkitConsumed?.invoke(medkitsRemaining)
     }
 
+    private fun nearestCannon(maxDist: Float = 5.0f): CannonState? {
+        var best: CannonState? = null
+        var bestD = maxDist
+        for (c in cannons) {
+            val d = sqrt((playerX - c.spot.x) * (playerX - c.spot.x) + (playerZ - c.spot.z) * (playerZ - c.spot.z))
+            if (d < bestD) {
+                bestD = d
+                best = c
+            }
+        }
+        return best
+    }
+
+    fun fireNearestCannon(): Boolean {
+        if (outcome != BattleOutcome.PLAYING) return false
+        val cannon = nearestCannon() ?: return false
+        if (cannon.cooldown > 0f || cannon.shellsRemaining <= 0) return false
+
+        cannon.shellsRemaining -= 1
+        val reloadMult = if (activeHero.bonusKind == HeroBonusKind.CANNON_POWER) 0.72f else 1.0f
+        cannon.cooldown = 4.0f * reloadMult
+        cannon.recoilOffset = 0.72f
+        cannon.muzzleFlashTimer = 0.16f
+        cannon.yawDeg = playerYaw
+
+        val aim = Math3D.forwardFromYawPitch(playerYaw, playerPitch.coerceIn(-12f, 22f))
+        val targetX = (cannon.spot.x + aim.x * 22f).coerceIn(-26f, 26f)
+        val targetZ = (cannon.spot.z + aim.z * 22f).coerceIn(-42f, 18f)
+        val targetY = Math3D.terrainHeightAt(targetX, targetZ, chapter.theatre)
+
+        // Glowing shell tracer beam from cannon muzzle
+        val rad = Math3D.degToRad(cannon.yawDeg)
+        val muzzleX = cannon.spot.x - Math.sin(rad.toDouble()).toFloat() * 2.2f
+        val muzzleZ = cannon.spot.z - Math.cos(rad.toDouble()).toFloat() * 2.2f
+        tracers.add(
+            TracerVfx(
+                x = muzzleX, y = cannon.spot.y + 0.96f, z = muzzleZ,
+                vx = aim.x * 58f, vy = aim.y * 58f + 1.5f, vz = aim.z * 58f,
+                life = 0.45f,
+                isEnemy = false,
+                isShell = true
+            )
+        )
+        spawnSmokeCluster(muzzleX, cannon.spot.y + 1.0f, muzzleZ, 8)
+        cameraShake = 1.0f
+        audio.playSfx(SfxType.ARTILLERY_BOOM)
+
+        val powerMult = if (activeHero.bonusKind == HeroBonusKind.CANNON_POWER) 1.25f else 1.0f
+        detonateExplosion(targetX, targetY, targetZ, radius = 9.0f, maxDmg = 185f * powerMult, isPlayer = true, causeSurrender = true)
+
+        battleFeed = "ВЫСТРЕЛ ИЗ ПУШКИ! Снарядов осталось: ${cannon.shellsRemaining}"
+        feedTimer = 3.2f
+        return true
+    }
+
+    private fun nearestSurrenderingEnemy(maxDist: Float = 5.8f): SoldierEntity? {
+        var best: SoldierEntity? = null
+        var bestD = maxDist
+        for (s in soldiers) {
+            if (s.isAlly || s.isDead || !s.isSurrendering) continue
+            val d = sqrt((playerX - s.x) * (playerX - s.x) + (playerZ - s.z) * (playerZ - s.z))
+            if (d < bestD) {
+                bestD = d
+                best = s
+            }
+        }
+        return best
+    }
+
+    fun captureNearestPrisoner(): Boolean {
+        if (outcome != BattleOutcome.PLAYING) return false
+        val target = nearestSurrenderingEnemy() ?: return false
+
+        target.isDead = true
+        target.isSurrendering = false
+        target.deathTimer = 10f // Hide captured prisoner cleanly
+        prisonersCaptured += 1
+        kills += 1
+        audio.playSfx(SfxType.WHISTLE)
+
+        val bonusStars = if (activeHero.bonusKind == HeroBonusKind.PRISONER_REWARD) 58 else 40
+        battleFeed = if (target.isCommander) {
+            "КОМАНДИР ${target.displayNameRu} ВЗЯТ В ПЛЕН! (+${bonusStars * 2} ★)"
+        } else {
+            "ПЛЕННЫЙ ВЗЯТ! БЕЛЫЙ ФЛАГ ПРИНЯТ (+$bonusStars ★)"
+        }
+        feedTimer = 4.0f
+        return true
+    }
+
     fun startReload() {
         if (outcome != BattleOutcome.PLAYING || isReloading) return
         if (ammoInMag >= weapon.magazineSize || reserveAmmo <= 0) return
         isReloading = true
-        val fastMult = if (perkId == "fast_bolt") 0.8f else 1.0f
-        reloadTimer = weapon.reloadDurationSec * fastMult
+        val fastPerk = if (perkId == "fast_bolt") 0.8f else 1.0f
+        val heroReload = if (activeHero.bonusKind == HeroBonusKind.FAST_RELOAD) 0.8f else 1.0f
+        reloadTimer = weapon.reloadDurationSec * fastPerk * heroReload
         isAds = false
         audio.playSfx(SfxType.RELOAD)
     }
@@ -330,7 +478,7 @@ class BattleSimulation(
                 val targetX = (playerX + aim.x * 20f).coerceIn(-25f, 25f)
                 val targetZ = (playerZ + aim.z * 20f).coerceIn(-40f, 20f)
                 triggerArtilleryStrikeAt(targetX, targetZ, isPlayerCall = true)
-                battleFeed = "КОРАБЕЛЬНЫЙ ЗАЛП НАВЕДЁН! В АТАКУ!"
+                battleFeed = "АРТОБСТРЕЛ НАВЕДЁН! В АТАКУ!"
                 feedTimer = 4f
             }
             SoldierClass.ENGINEER -> {
@@ -354,9 +502,9 @@ class BattleSimulation(
                 val aim = Math3D.forwardFromYawPitch(playerYaw, playerPitch)
                 val gx = (playerX + aim.x * 13f).coerceIn(-28f, 28f)
                 val gz = (playerZ + aim.z * 13f).coerceIn(-42f, 24f)
-                detonateExplosion(gx, Math3D.terrainHeightAt(gx, gz, chapter.theatre), gz, radius = 6.2f, maxDmg = 135f, isPlayer = true)
+                detonateExplosion(gx, Math3D.terrainHeightAt(gx, gz, chapter.theatre), gz, radius = 6.6f, maxDmg = 135f, isPlayer = true, causeSurrender = true)
                 audio.playSfx(SfxType.GRENADE_BLAST)
-                battleFeed = "ГРАНАТА MILLS БРОШЕНА!"
+                battleFeed = "ГРАНАТА БРОШЕНА!"
                 feedTimer = 2.5f
             }
         }
@@ -385,6 +533,12 @@ class BattleSimulation(
         if (feedTimer > 0f) feedTimer -= dt
         if (regenCooldown > 0f) regenCooldown -= dt
 
+        for (c in cannons) {
+            if (c.cooldown > 0f) c.cooldown = (c.cooldown - dt).coerceAtLeast(0f)
+            if (c.muzzleFlashTimer > 0f) c.muzzleFlashTimer -= dt
+            c.recoilOffset *= (1f - (dt * 4.5f).coerceAtMost(0.9f))
+        }
+
         if (boltAnimTimer > 0f) {
             boltAnimTimer = (boltAnimTimer - dt).coerceAtLeast(0f)
             if (!boltClickPlayed && boltAnimTimer < 0.34f) {
@@ -408,11 +562,11 @@ class BattleSimulation(
             firePlayerWeapon()
         }
 
-        // Player movement with AABB city building collision
         val perkSpeed = if (perkId == "bayonet_charge") 1.10f else 1.0f
+        val heroSpeed = if (activeHero.bonusKind == HeroBonusKind.CAPTURE_SPEED) 1.12f else 1.0f
         val whistleMult = if (whistleTimer > 0f) 1.15f else 1.0f
         val crouchMult = if (isCrouching) 0.56f else if (isAds) 0.72f else 1.0f
-        val speed = soldierClass.moveSpeed * perkSpeed * whistleMult * crouchMult
+        val speed = soldierClass.moveSpeed * perkSpeed * heroSpeed * whistleMult * crouchMult
 
         val fwd = Math3D.forwardFromYawPitch(playerYaw, 0f)
         val right = Math3D.rightFromYaw(playerYaw)
@@ -440,7 +594,8 @@ class BattleSimulation(
         if (regenCooldown <= 0f && health < maxHealth) {
             val regenRate = if (isCrouching) 8.5f else 2.5f
             val perkBonus = if (perkId == "field_medic") 1.6f else 1.0f
-            health = (health + regenRate * perkBonus * dt).coerceAtMost(maxHealth)
+            val heroRegen = if (activeHero.bonusKind == HeroBonusKind.HEALTH_REGEN) 1.45f else 1.0f
+            health = (health + regenRate * perkBonus * heroRegen * dt).coerceAtMost(maxHealth)
         }
 
         stepAtmosphereOnly(dt)
@@ -452,7 +607,7 @@ class BattleSimulation(
         val capturedCount = sectors.count { it.isCaptured }
         if (capturedCount >= sectors.size && kills >= chapter.targetKills) {
             outcome = BattleOutcome.VICTORY
-            battleFeed = "ПОБЕДА БРИТАНСКОГО ОТРЯДА! ГОРОД И РУБЕЖИ ЗАНЯТЫ!"
+            battleFeed = "ПОБЕДА: ${playerFaction.titleRu.uppercase()}!"
         } else if (health <= 0f) {
             health = 0f
             outcome = BattleOutcome.DEFEAT
@@ -461,23 +616,18 @@ class BattleSimulation(
     }
 
     private fun stepAtmosphereOnly(dt: Float) {
-        if (chapter.theatre == TheatreBiome.GALLIPOLI_COAST) {
+        if (chapter.theatre == TheatreBiome.GALLIPOLI_COAST || chapter.theatre == TheatreBiome.IZMIR_CITY) {
             shipSmokeTimer -= dt
             if (shipSmokeTimer <= 0f) {
                 shipSmokeTimer = 0.25f
+                val sx = if (chapter.theatre == TheatreBiome.IZMIR_CITY) 12f else -20f
+                val sz = if (chapter.theatre == TheatreBiome.IZMIR_CITY) 54f else 66f
                 particles.add(
                     BurstVfx(
-                        x = -20f + rng.nextFloat() * 0.6f,
-                        y = 8.2f,
-                        z = 66f,
-                        vx = 0.8f + rng.nextFloat() * 0.6f,
-                        vy = 1.9f + rng.nextFloat() * 0.7f,
-                        vz = -0.3f,
-                        size = 1.3f,
-                        life = 4.2f,
-                        maxLife = 4.2f,
-                        r = 0.28f, g = 0.29f, b = 0.31f,
-                        gravity = -0.1f
+                        x = sx + rng.nextFloat() * 0.6f, y = 8.2f, z = sz,
+                        vx = 0.8f + rng.nextFloat() * 0.6f, vy = 1.9f + rng.nextFloat() * 0.7f, vz = -0.3f,
+                        size = 1.3f, life = 4.2f, maxLife = 4.2f,
+                        r = 0.28f, g = 0.29f, b = 0.31f, gravity = -0.1f
                     )
                 )
             }
@@ -485,7 +635,7 @@ class BattleSimulation(
 
         artilleryTimer -= dt
         if (artilleryTimer <= 0f) {
-            artilleryTimer = 5.5f + rng.nextFloat() * 5.0f
+            artilleryTimer = 6.5f + rng.nextFloat() * 5.0f
             val ax = (rng.nextFloat() * 30f) - 15f
             val az = -26f + rng.nextFloat() * 34f
             val ay = Math3D.terrainHeightAt(ax, az, chapter.theatre)
@@ -495,32 +645,34 @@ class BattleSimulation(
     }
 
     private fun triggerArtilleryStrikeAt(tx: Float, tz: Float, isPlayerCall: Boolean) {
+        val powerMult = if (activeHero.bonusKind == HeroBonusKind.CANNON_POWER) 1.25f else 1.0f
         for (i in 0 until 3) {
             val ox = tx + (rng.nextFloat() - 0.5f) * 6.5f
             val oz = tz + (rng.nextFloat() - 0.5f) * 6.5f
             val oy = Math3D.terrainHeightAt(ox, oz, chapter.theatre)
-            detonateExplosion(ox, oy, oz, radius = 7.2f, maxDmg = 140f, isPlayer = isPlayerCall)
+            detonateExplosion(ox, oy, oz, radius = 7.4f, maxDmg = 140f * powerMult, isPlayer = isPlayerCall, causeSurrender = true)
         }
         audio.playSfx(SfxType.ARTILLERY_BOOM)
     }
 
     private fun detonateExplosion(
         ex: Float, ey: Float, ez: Float,
-        radius: Float, maxDmg: Float, isPlayer: Boolean
+        radius: Float, maxDmg: Float, isPlayer: Boolean,
+        causeSurrender: Boolean = false
     ) {
-        for (i in 0 until 16) {
-            val isFire = i < 6
+        for (i in 0 until 18) {
+            val isFire = i < 7
             particles.add(
                 BurstVfx(
                     x = ex + (rng.nextFloat() - 0.5f) * 1.4f,
                     y = ey + 0.3f,
                     z = ez + (rng.nextFloat() - 0.5f) * 1.4f,
-                    vx = (rng.nextFloat() - 0.5f) * 5.5f,
-                    vy = 2.5f + rng.nextFloat() * 6.5f,
-                    vz = (rng.nextFloat() - 0.5f) * 5.5f,
-                    size = if (isFire) 1.0f + rng.nextFloat() * 0.8f else 0.7f + rng.nextFloat() * 0.9f,
-                    life = if (isFire) 0.55f else 1.6f,
-                    maxLife = if (isFire) 0.55f else 1.6f,
+                    vx = (rng.nextFloat() - 0.5f) * 6.2f,
+                    vy = 2.6f + rng.nextFloat() * 6.8f,
+                    vz = (rng.nextFloat() - 0.5f) * 6.2f,
+                    size = if (isFire) 1.1f + rng.nextFloat() * 0.9f else 0.75f + rng.nextFloat() * 0.95f,
+                    life = if (isFire) 0.58f else 1.7f,
+                    maxLife = if (isFire) 0.58f else 1.7f,
                     r = if (isFire) 1.0f else 0.32f,
                     g = if (isFire) 0.52f else 0.27f,
                     b = if (isFire) 0.14f else 0.22f
@@ -530,38 +682,45 @@ class BattleSimulation(
 
         val distToPlayer = sqrt((playerX - ex) * (playerX - ex) + (playerZ - ez) * (playerZ - ez))
         if (distToPlayer < radius * 2.2f) {
-            cameraShake = (1f - distToPlayer / (radius * 2.2f)).coerceIn(0.2f, 1f)
+            cameraShake = (1f - distToPlayer / (radius * 2.2f)).coerceIn(0.25f, 1f)
         }
 
         for (s in soldiers) {
             if (s.isDead) continue
             val d = sqrt((s.x - ex) * (s.x - ex) + (s.z - ez) * (s.z - ez))
+            if (!s.isAlly && d < radius * 1.45f && causeSurrender && !s.isSurrendering && d >= radius * 0.55f) {
+                triggerSurrender(s, "Враг оглушён пушкой и поднял БЕЛЫЙ ФЛАГ!")
+                continue
+            }
             if (d < radius) {
-                if (isPlayer && !s.isBritish) {
+                if (isPlayer && !s.isAlly) {
                     val dmg = maxDmg * (1f - d / radius)
                     damageEnemy(s, dmg, isHeadshot = false)
-                } else if (!isPlayer && !s.isBritish && d < radius * 0.4f) {
+                } else if (!isPlayer && !s.isAlly && d < radius * 0.4f) {
                     damageEnemy(s, maxDmg * 0.4f, isHeadshot = false)
                 }
             }
         }
     }
 
+    private fun triggerSurrender(enemy: SoldierEntity, reason: String) {
+        if (enemy.isDead || enemy.isSurrendering) return
+        enemy.isSurrendering = true
+        enemy.isMoving = false
+        enemy.isCrouching = true
+        enemy.surrenderTimer = 0f
+        battleFeed = reason
+        feedTimer = 3.2f
+    }
+
     private fun spawnSmokeCluster(cx: Float, cy: Float, cz: Float, count: Int) {
         for (i in 0 until count) {
             particles.add(
                 BurstVfx(
-                    x = cx + (rng.nextFloat() - 0.5f) * 3.5f,
-                    y = cy,
-                    z = cz + (rng.nextFloat() - 0.5f) * 3.5f,
-                    vx = (rng.nextFloat() - 0.5f) * 1.4f,
-                    vy = 0.6f + rng.nextFloat() * 1.1f,
-                    vz = (rng.nextFloat() - 0.5f) * 1.4f,
-                    size = 1.8f,
-                    life = 4.5f,
-                    maxLife = 4.5f,
-                    r = 0.72f, g = 0.75f, b = 0.78f,
-                    gravity = 0.1f
+                    x = cx + (rng.nextFloat() - 0.5f) * 3.5f, y = cy, z = cz + (rng.nextFloat() - 0.5f) * 3.5f,
+                    vx = (rng.nextFloat() - 0.5f) * 1.4f, vy = 0.6f + rng.nextFloat() * 1.1f, vz = (rng.nextFloat() - 0.5f) * 1.4f,
+                    size = 1.8f, life = 4.5f, maxLife = 4.5f,
+                    r = 0.72f, g = 0.75f, b = 0.78f, gravity = 0.1f
                 )
             )
         }
@@ -573,26 +732,18 @@ class BattleSimulation(
         for (i in 0 until count) {
             particles.add(
                 BurstVfx(
-                    x = bx + (rng.nextFloat() - 0.5f) * 0.2f,
-                    y = by,
-                    z = bz + (rng.nextFloat() - 0.5f) * 0.2f,
+                    x = bx + (rng.nextFloat() - 0.5f) * 0.2f, y = by, z = bz + (rng.nextFloat() - 0.5f) * 0.2f,
                     vx = (rng.nextFloat() - 0.5f) * (if (heavy) 4.6f else 3.0f),
                     vy = 0.9f + rng.nextFloat() * (if (heavy) 3.4f else 2.0f),
                     vz = (rng.nextFloat() - 0.5f) * (if (heavy) 4.6f else 3.0f),
                     size = if (heavy) 0.13f + rng.nextFloat() * 0.11f else 0.09f + rng.nextFloat() * 0.08f,
-                    life = 0.48f + rng.nextFloat() * 0.24f,
-                    maxLife = 0.72f,
-                    r = 0.68f + rng.nextFloat() * 0.18f,
-                    g = 0.03f,
-                    b = 0.04f,
-                    gravity = 9.2f
+                    life = 0.48f + rng.nextFloat() * 0.24f, maxLife = 0.72f,
+                    r = 0.68f + rng.nextFloat() * 0.18f, g = 0.03f, b = 0.04f, gravity = 9.2f
                 )
             )
         }
         if (heavy) {
-            if (bloodDecals.size > 40) {
-                bloodDecals.removeAt(0)
-            }
+            if (bloodDecals.size > 40) bloodDecals.removeAt(0)
             val groundY = Math3D.terrainHeightAt(bx, bz, chapter.theatre)
             bloodDecals.add(
                 BloodDecal(
@@ -617,19 +768,21 @@ class BattleSimulation(
         muzzleFlashTimer = 0.06f
 
         val steadyMult = if (perkId == "steady_aim") 0.72f else 1.0f
-        recoilOffset = (if (weapon.type == WeaponType.BOLT_RIFLE || weapon.type == WeaponType.SCOPED_RIFLE || weapon.type == WeaponType.TRENCH_SHOTGUN) 0.14f else 0.06f) * steadyMult
+        val heavyRecoil = weapon.type == WeaponType.BOLT_RIFLE || weapon.type == WeaponType.SCOPED_RIFLE ||
+            weapon.type == WeaponType.TRENCH_SHOTGUN || weapon.type == WeaponType.ANTI_TANK_RIFLE || weapon.type == WeaponType.MANNLICHER_RIFLE
+        recoilOffset = (if (heavyRecoil) 0.15f else 0.06f) * steadyMult
         playerPitch = (playerPitch + (if (weapon.isAutomatic) 0.9f else 2.0f) * steadyMult).coerceAtMost(68f)
 
-        if (weapon.type == WeaponType.BOLT_RIFLE || weapon.type == WeaponType.SCOPED_RIFLE || weapon.type == WeaponType.TRENCH_SHOTGUN) {
+        if (heavyRecoil) {
             boltAnimTimer = 0.52f
             boltClickPlayed = false
         }
 
         val sfx = when (weapon.type) {
-            WeaponType.BOLT_RIFLE -> SfxType.RIFLE_SHOT
-            WeaponType.TRENCH_SMG -> SfxType.SMG_SHOT
-            WeaponType.LIGHT_MG, WeaponType.STRIP_LMG -> SfxType.LMG_SHOT
-            WeaponType.SCOPED_RIFLE -> SfxType.SNIPER_SHOT
+            WeaponType.BOLT_RIFLE, WeaponType.MANNLICHER_RIFLE -> SfxType.RIFLE_SHOT
+            WeaponType.TRENCH_SMG, WeaponType.LUGER_CARBINE -> SfxType.SMG_SHOT
+            WeaponType.LIGHT_MG, WeaponType.STRIP_LMG, WeaponType.HEAVY_BAR -> SfxType.LMG_SHOT
+            WeaponType.SCOPED_RIFLE, WeaponType.ANTI_TANK_RIFLE -> SfxType.SNIPER_SHOT
             WeaponType.OFFICER_REVOLVER, WeaponType.MAUSER_PISTOL -> SfxType.REVOLVER_SHOT
             WeaponType.TRENCH_SHOTGUN -> SfxType.SNIPER_SHOT
         }
@@ -643,6 +796,7 @@ class BattleSimulation(
 
         val pellets = weapon.pelletCount.coerceAtLeast(1)
         val spread = weapon.baseSpread * (if (isAds) 0.28f else 1.0f) * (if (isCrouching) 0.65f else 1.0f)
+        val dmgBonus = if (activeHero.bonusKind == HeroBonusKind.DAMAGE_AND_SURRENDER) 1.15f else 1.0f
 
         for (p in 0 until pellets) {
             val shotDir = Vec3(
@@ -656,8 +810,7 @@ class BattleSimulation(
                 TracerVfx(
                     x = tracerStart.x, y = tracerStart.y, z = tracerStart.z,
                     vx = shotDir.x * 95f, vy = shotDir.y * 95f, vz = shotDir.z * 95f,
-                    life = 0.42f,
-                    isEnemy = false
+                    life = 0.42f, isEnemy = false
                 )
             )
 
@@ -666,7 +819,7 @@ class BattleSimulation(
             var bestHeadshot = false
 
             for (e in soldiers) {
-                if (e.isBritish || e.isDead) continue
+                if (e.isAlly || e.isDead) continue
                 val headY = e.y + (if (e.isCrouching) 1.24f else 1.54f)
                 val torsoY = e.y + (if (e.isCrouching) 0.85f else 1.08f)
 
@@ -686,7 +839,7 @@ class BattleSimulation(
 
             if (bestEnemy != null) {
                 val mult = if (bestHeadshot) 2.1f else 1.0f
-                damageEnemy(bestEnemy, weapon.damage * mult, bestHeadshot)
+                damageEnemy(bestEnemy, weapon.damage * mult * dmgBonus, bestHeadshot)
             }
         }
 
@@ -699,7 +852,7 @@ class BattleSimulation(
         var bestDir = dir
         var bestDot = if (isAds) 0.992f else 0.985f
         for (e in soldiers) {
-            if (e.isBritish || e.isDead) continue
+            if (e.isAlly || e.isDead || e.isSurrendering) continue
             val center = Vec3(e.x, e.y + 1.15f, e.z)
             val toEnemy = center - origin
             val dist = toEnemy.length()
@@ -731,19 +884,40 @@ class BattleSimulation(
         if (fatal) {
             enemy.hp = 0f
             enemy.isDead = true
+            enemy.isSurrendering = false
             enemy.deathTimer = 0f
             kills += 1
             killMarkerFlag = true
-            battleFeed = if (isHeadshot) "В ГОЛОВУ! ОСМАНСКИЙ БОЕЦ ПОВЕРЖЕН ($kills/${chapter.targetKills})"
-            else "ПРОТИВНИК ПОВЕРЖЕН ($kills/${chapter.targetKills})"
+            battleFeed = if (enemy.isCommander) {
+                "КОМАНДИР ${enemy.displayNameRu.uppercase()} ПОВЕРЖЕН!"
+            } else if (isHeadshot) {
+                "В ГОЛОВУ! ПРОТИВНИК ПОВЕРЖЕН ($kills/${chapter.targetKills})"
+            } else {
+                "ПРОТИВНИК ПОВЕРЖЕН ($kills/${chapter.targetKills})"
+            }
             feedTimer = 2.6f
+
+            // If enemy commander falls, nearby soldiers may raise white flag!
+            if (enemy.isCommander) {
+                for (other in soldiers) {
+                    if (!other.isAlly && !other.isDead && !other.isSurrendering && rng.nextFloat() < 0.7f) {
+                        triggerSurrender(other, "Солдаты без командира подняли БЕЛЫЙ ФЛАГ!")
+                    }
+                }
+            }
         } else {
             killMarkerFlag = false
+            // Wounded enemy may raise a white flag to surrender!
+            val hpRatio = enemy.hp / enemy.maxHp
+            val surrenderChance = if (activeHero.bonusKind == HeroBonusKind.DAMAGE_AND_SURRENDER) 0.55f else 0.36f
+            if (!enemy.isSurrendering && hpRatio <= 0.45f && rng.nextFloat() < surrenderChance) {
+                triggerSurrender(enemy, "Враг поднял БЕЛЫЙ ФЛАГ! Подойдите и возьмите в плен!")
+            }
         }
     }
 
     private fun stepSoldiers(dt: Float) {
-        val activeEnemies = soldiers.count { !it.isBritish && !it.isDead }
+        val activeEnemies = soldiers.count { !it.isAlly && !it.isDead }
         if (activeEnemies < 6 && (kills + activeEnemies) < chapter.targetKills + 4) {
             enemyRespawnTimer -= dt
             if (enemyRespawnTimer <= 0f) {
@@ -758,27 +932,32 @@ class BattleSimulation(
             if (s.muzzleFlashTimer > 0f) s.muzzleFlashTimer -= dt
             if (s.isDead) {
                 s.deathTimer += dt * 2.4f
-                if (s.deathTimer > 6.0f && !s.isBritish) {
+                if (s.deathTimer > 6.0f && !s.isAlly) {
                     iterator.remove()
                 }
                 continue
             }
 
-            if (!s.isBritish) {
+            if (!s.isAlly) {
                 val dxP = playerX - s.x
                 val dzP = playerZ - s.z
                 val distPlayer = sqrt(dxP * dxP + dzP * dzP)
+
+                if (s.isSurrendering) {
+                    // Stay kneeling and waving white flag toward the player
+                    s.isMoving = false
+                    s.isCrouching = true
+                    s.surrenderTimer += dt
+                    s.yawDeg = (atan2(dxP, dzP) * 180f / Math.PI.toFloat())
+                    continue
+                }
 
                 val dxT = s.targetX - s.x
                 val dzT = s.targetZ - s.z
                 val distT = sqrt(dxT * dxT + dzT * dzT)
                 if (distT > 0.8f) {
                     val spd = 2.35f
-                    val nextPos = resolveColliders(
-                        s.x + (dxT / distT) * spd * dt,
-                        s.z + (dzT / distT) * spd * dt,
-                        0.5f
-                    )
+                    val nextPos = resolveColliders(s.x + (dxT / distT) * spd * dt, s.z + (dzT / distT) * spd * dt, 0.5f)
                     s.x = nextPos.first
                     s.z = nextPos.second
                     s.stridePhase += dt * 7.5f
@@ -810,11 +989,7 @@ class BattleSimulation(
                 val dist = sqrt(dx * dx + dz * dz)
                 if (dist > 2.2f) {
                     val spd = if (whistleTimer > 0f) 3.6f else 2.6f
-                    val nextPos = resolveColliders(
-                        s.x + (dx / dist) * spd * dt,
-                        s.z + (dz / dist) * spd * dt,
-                        0.5f
-                    )
+                    val nextPos = resolveColliders(s.x + (dx / dist) * spd * dt, s.z + (dz / dist) * spd * dt, 0.5f)
                     s.x = nextPos.first
                     s.z = nextPos.second
                     s.stridePhase += dt * 8.0f
@@ -828,7 +1003,7 @@ class BattleSimulation(
 
                 s.fireCooldown -= dt
                 if (s.fireCooldown <= 0f) {
-                    val enemy = soldiers.firstOrNull { !it.isBritish && !it.isDead && absZ(it.z - s.z) < 28f }
+                    val enemy = soldiers.firstOrNull { !it.isAlly && !it.isDead && !it.isSurrendering && absZ(it.z - s.z) < 28f }
                     if (enemy != null) {
                         s.fireCooldown = 1.4f + rng.nextFloat() * 1.4f
                         s.muzzleFlashTimer = 0.07f
@@ -837,8 +1012,7 @@ class BattleSimulation(
                             TracerVfx(
                                 x = s.x, y = s.y + 1.28f, z = s.z,
                                 vx = (enemy.x - s.x) * 3.5f, vy = 0.1f, vz = (enemy.z - s.z) * 3.5f,
-                                life = 0.25f,
-                                isEnemy = false
+                                life = 0.25f, isEnemy = false
                             )
                         )
                         if (rng.nextFloat() < 0.24f) {
@@ -847,6 +1021,8 @@ class BattleSimulation(
                             if (enemy.hp <= 0f) {
                                 enemy.isDead = true
                                 kills += 1
+                            } else if (enemy.hp / enemy.maxHp <= 0.35f && rng.nextFloat() < 0.30f) {
+                                triggerSurrender(enemy, "Союзники вынудили врага поднять БЕЛЫЙ ФЛАГ!")
                             }
                         }
                     }
@@ -864,8 +1040,7 @@ class BattleSimulation(
             TracerVfx(
                 x = enemy.x, y = enemy.y + 1.3f, z = enemy.z,
                 vx = toPlayer.x * 68f, vy = toPlayer.y * 68f, vz = toPlayer.z * 68f,
-                life = 0.5f,
-                isEnemy = true
+                life = 0.5f, isEnemy = true
             )
         )
 
@@ -913,18 +1088,28 @@ class BattleSimulation(
     }
 
     private fun stepSectors(dt: Float) {
+        val capMult = if (activeHero.bonusKind == HeroBonusKind.CAPTURE_SPEED) 1.25f else 1.0f
         for (sec in sectors) {
             if (sec.isCaptured) continue
             val dx = playerX - sec.spot.x
             val dz = playerZ - sec.spot.z
             val dPlayer = sqrt(dx * dx + dz * dz)
             if (dPlayer < 7.2f) {
-                sec.captureProgress = (sec.captureProgress + dt * 0.22f).coerceIn(0f, 1f)
+                sec.captureProgress = (sec.captureProgress + dt * 0.22f * capMult).coerceIn(0f, 1f)
                 if (sec.captureProgress >= 1f) {
                     sec.isCaptured = true
                     audio.playSfx(SfxType.WHISTLE)
-                    battleFeed = "${sec.spot.nameRu} ЗАХВАЧЕН! ПОДНЯТ ФЛАГ БРИТАНИИ!"
+                    battleFeed = "${sec.spot.nameRu} ЗАХВАЧЕН! ПОДНЯТ ФЛАГ: ${playerFaction.shortRu}!"
                     feedTimer = 4.2f
+                    // Nearby enemy defenders may surrender when sector falls
+                    soldiers.filter {
+                        !it.isAlly && !it.isDead && !it.isSurrendering &&
+                            sqrt((it.x - sec.spot.x) * (it.x - sec.spot.x) + (it.z - sec.spot.z) * (it.z - sec.spot.z)) < 11f
+                    }.forEach { s ->
+                        if (rng.nextFloat() < 0.65f) {
+                            triggerSurrender(s, "Гарнизон сектора поднял БЕЛЫЙ ФЛАГ!")
+                        }
+                    }
                 }
             }
         }
@@ -935,23 +1120,33 @@ class BattleSimulation(
             !sec.isCaptured &&
                 sqrt((playerX - sec.spot.x) * (playerX - sec.spot.x) + (playerZ - sec.spot.z) * (playerZ - sec.spot.z)) < 8.8f
         }
+        val nearCannon = nearestCannon()
+        val nearSurrender = nearestSurrenderingEnemy()
+        val surrenderingCount = soldiers.count { !it.isAlly && !it.isDead && it.isSurrendering }
+
         val capCount = sectors.count { it.isCaptured }
         val activeObj = if (capCount < sectors.size) {
-            "Захватить секторы ($capCount/${sectors.size}) • Враги: $kills/${chapter.targetKills}"
+            "Секторы ($capCount/${sectors.size}) • Враги: $kills/${chapter.targetKills} • Пленных: $prisonersCaptured"
         } else {
-            "Подавить остатки османов ($kills/${chapter.targetKills})"
+            "Подавить гарнизон ($kills/${chapter.targetKills}) • Пленных: $prisonersCaptured"
         }
         val reloadNorm = if (isReloading) {
-            val total = weapon.reloadDurationSec * (if (perkId == "fast_bolt") 0.8f else 1f)
+            val fastPerk = if (perkId == "fast_bolt") 0.8f else 1f
+            val heroReload = if (activeHero.bonusKind == HeroBonusKind.FAST_RELOAD) 0.8f else 1f
+            val total = weapon.reloadDurationSec * fastPerk * heroReload
             (1f - reloadTimer / total).coerceIn(0f, 1f)
         } else 0f
 
-        val xpEarned = if (outcome == BattleOutcome.VICTORY) 340 + kills * 22 else kills * 14
-        val starsEarned = if (outcome == BattleOutcome.VICTORY) 140 + kills * 6 else kills * 3
+        val pBonus = if (activeHero.bonusKind == HeroBonusKind.PRISONER_REWARD) 58 else 40
+        val xpEarned = (if (outcome == BattleOutcome.VICTORY) 340 else 0) + kills * 20 + prisonersCaptured * 75
+        val starsEarned = (if (outcome == BattleOutcome.VICTORY) 150 else 0) + kills * 5 + prisonersCaptured * pBonus
 
         return HudSnapshot(
             chapterTitle = chapter.titleRu,
             objectiveText = activeObj,
+            playerFaction = playerFaction,
+            enemyFaction = enemyFaction,
+            heroNameRu = activeHero.nameRu,
             health = health.toInt(),
             maxHealth = maxHealth.toInt(),
             ammoInMag = ammoInMag,
@@ -959,15 +1154,23 @@ class BattleSimulation(
             isReloading = isReloading,
             reloadProgress = reloadNorm,
             isAds = isAds,
-            isScoped = isAds && weapon.type == WeaponType.SCOPED_RIFLE,
+            isScoped = isAds && (weapon.type == WeaponType.SCOPED_RIFLE || weapon.type == WeaponType.ANTI_TANK_RIFLE),
             isCrouching = isCrouching,
             kills = kills,
             targetKills = chapter.targetKills,
+            prisonersCaptured = prisonersCaptured,
+            surrenderingEnemiesCount = surrenderingCount,
+            canCapturePrisoner = nearSurrender != null,
+            surrenderTargetNameRu = nearSurrender?.displayNameRu?.ifBlank { "СОЛДАТ" } ?: "",
+            canFireCannon = nearCannon != null,
+            cannonReady = nearCannon != null && nearCannon.cooldown <= 0f && nearCannon.shellsRemaining > 0,
+            cannonCooldownSec = nearCannon?.cooldown?.toInt()?.plus(1) ?: 0,
+            cannonShells = nearCannon?.shellsRemaining ?: 0,
             sectorsCaptured = capCount,
             totalSectors = sectors.size,
             activeSectorName = nearbySector?.spot?.nameRu,
             activeSectorProgress = nearbySector?.captureProgress ?: 0f,
-            activeSectorIsBritish = nearbySector?.isCaptured ?: false,
+            activeSectorOwnedByPlayer = nearbySector?.isCaptured ?: false,
             hitMarkerAlpha = (hitMarkerTimer / 0.24f).coerceIn(0f, 1f),
             killMarker = killMarkerFlag,
             damageFlashAlpha = (damageFlashTimer / 0.38f).coerceIn(0f, 1f),
